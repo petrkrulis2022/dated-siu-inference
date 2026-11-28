@@ -27,28 +27,27 @@ signature for each chain. The pipeline signs once per chain.
 | Role | Address | Where its key lives |
 |---|---|---|
 | admin | `0x9778A011F40704E2cDc3b22c3b2484Ce110EC472` | the owner's wallet; never on a server |
-| mainnet publisher key | `0x4806FaC1AEECb4Ff14330104bC27Af2d0a364bC1` | GitHub secret `TOUCHSTONE_MAINNET_PUBLISHER_KEY` |
+| spare publisher key | `0x4806FaC1AEECb4Ff14330104bC27Af2d0a364bC1` | GitHub secret `TOUCHSTONE_MAINNET_PUBLISHER_KEY` |
 | relayer | `0xf1c6F71F7AB35a8BeDBe0e38c389e56C58DFaa04` | GitHub secret `TOUCHSTONE_MAINNET_RELAYER_KEY` |
-| print-signing key | `0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a` | GitHub secret `TOUCHSTONE_PUBLISHER_KEY` |
+| print-signing key, and the publisher on mainnet | `0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a` | GitHub secret `TOUCHSTONE_PUBLISHER_KEY` |
 
 The print-signing key signs the print file itself (the secp256k1 signature in the print). It is the
-key whose address the first contract was deployed with.
+key whose address the first contract was deployed with, and the one the mainnet contracts are
+deployed with as publisher.
 
-### Which key is the contract's publisher (to settle before deployment)
+### Which key is the contract's publisher
 
-The client does not care: it is given every candidate key and signs with the one whose address equals
-the contract's live `publisher()`, so a rotation needs no code change. What differs is what a reader
-can check.
+**Decision (owner, 2026-11-28): the print-signing key (`0x284f…845a`, secret `TOUCHSTONE_PUBLISHER_KEY`)
+is the publisher on both mainnet contracts.** A reader can recover the signer from a print's own
+signature and compare it with the contract's `publisher()`, as for the first contract: one key, one
+story.
 
-1. **The print-signing key is the publisher.** A reader can recover the signer from the print's own
-   signature and compare it with `publisher()`, exactly as for the first contract. One key, one
-   story. Recommended.
-2. **The separate mainnet key is the publisher.** The chain then shows that key attested the hash, but
-   a print's own signature no longer matches `publisher()`, so the "signed by the on-chain publisher"
-   check cannot be made for mainnet prints. A later move to a dedicated key is still possible by the
-   admin rotating the publisher.
-
-This section is replaced by the decision once it is made.
+The client does not depend on this: it is given every candidate key and signs with the one whose
+address equals the contract's live `publisher()`. The separate mainnet key (`0x4806…4bC1`) therefore
+stays configured as a spare. Moving to a dedicated publisher later means the admin rotating the
+publisher on each chain and, separately, changing the key that signs prints; until then the print-signing
+key is the one key that can authorise a mainnet anchor, so its compromise is answered by the admin
+rotating it, as described below.
 
 ## What the daily run does
 
@@ -86,8 +85,8 @@ spent. There is no backfill: earlier prints stay anchored where they are.
 
 | Name | Purpose |
 |---|---|
-| `TOUCHSTONE_MAINNET_PUBLISHER_KEY` | candidate publisher key (listed first) |
-| `TOUCHSTONE_PUBLISHER_KEY` | the print-signing key, the second candidate publisher key |
+| `TOUCHSTONE_PUBLISHER_KEY` | the print-signing key, which is the mainnet publisher |
+| `TOUCHSTONE_MAINNET_PUBLISHER_KEY` | the spare key, tried as a candidate first; used only if the contract's publisher is ever rotated to it |
 | `TOUCHSTONE_MAINNET_RELAYER_KEY` | the relayer |
 | `BASE_MAINNET_RPC_URL`, `BASE_MAINNET_RPC_URL_2`, `ARC_MAINNET_RPC_URL`, `ARC_MAINNET_RPC_URL_2` | optional; a provider URL embeds an access key, so it is a secret and is never logged. A public endpoint is always tried last. |
 
@@ -128,7 +127,7 @@ are unaffected.
 
 1. **Code only (this change).** The client, the planner, the workflow wiring with the switch off, the
    daily check, and a rehearsal on the testnet contracts. No mainnet transaction.
-2. **Deploy** `TouchstoneAttestationV2` on Base, then on Arc, with the admin above, from
+2. **Deploy** `TouchstoneAttestationV2` on Base, then on Arc, with the admin above and the print-signing key as publisher, from
    `packages/contracts/script/DeployAttestationV2.s.sol`; record each in `data/deployments/<chain>.json`
    (`network.chainId`, `contracts.TouchstoneAttestationV2.address`) and verify the source on the
    explorer. Needs its own go.
