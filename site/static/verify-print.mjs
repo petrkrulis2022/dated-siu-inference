@@ -10,9 +10,11 @@
 //      superseded_by, correction_notes. (anchor, superseded_by and correction_notes are added after signing, so they cannot be in the hash.)
 //   2. Canonicalise what is left with RFC 8785 (JCS): keys sorted, no whitespace, numbers and strings as JSON writes them.
 //   3. keccak256 of the UTF-8 bytes. This is the print's body hash, "0x" plus 64 lowercase hex digits.
-//   4. For every chain the print was anchored on (the print's own `anchor`, then each entry of `anchor.additional_anchors`), ask that chain's block
-//      explorer for the anchor transaction's logs and look for a PrintPosted(bodyHash, version, timestamp) event from that chain's
-//      TouchstoneAttestation contract carrying your hash.
+//   4. For every chain the print was anchored on (the print's own `anchor`, then each entry of `anchor.additional_anchors`), look up the anchor
+//      transaction and look for a PrintPosted event carrying your hash from that chain's attestation contract. On the test chains (the first
+//      contract, TouchstoneAttestation) that is the block explorer's logs, PrintPosted(bodyHash, version, timestamp). On Base and Arc mainnet (the second
+//      contract, TouchstoneAttestationV2) it is the transaction receipt from the chain's own public JSON-RPC endpoint, PrintPosted(bodyHash, version,
+//      printDate, methodologyVersion, timestamp), decoded here with no library; an entry recorded as "already-anchored" is checked with postedAt(bodyHash).
 // It does NOT check the signature (see the page, or packages/print in the repository, for that).
 // Exit code 0: the hash was computed, at least one anchor was found carrying it, and no anchor the print claims was missing or different.
 // 1: a mismatch, no anchor found, or a lookup failed. A further chain recorded as "failed" or "skipped" is printed as recorded and is not an error:
@@ -27,7 +29,11 @@ export const RAW_PRINT_URL = "https://raw.githubusercontent.com/petrkrulis2022/d
 /** Removed before hashing. The same list as the site's verify.json and as packages/print's printBodyOf. */
 export const EXCLUDED_FIELDS = ["signature", "public_key", "anchor", "superseded_by", "correction_notes"];
 
-/** TouchstoneAttestation on each chain. The same table as verify.json; a test keeps it equal to data/deployments/. */
+/**
+ * The attestation contract on each chain. The same table as verify.json; a test keeps it equal to data/deployments/.
+ * `version` 2 is TouchstoneAttestationV2 (Base and Arc mainnet): looked up over `rpc`, and its `publisher` is the address it was deployed with, which its
+ * `admin` can replace, so read publisher() on the contract for the current one. The others are the first contract, whose publisher is fixed.
+ */
 export const CHAINS = {
   "base-sepolia": {
     name: "Base Sepolia",
@@ -42,6 +48,26 @@ export const CHAINS = {
     explorer: "https://testnet.arcscan.app",
     contract: "0x12b886b043feABc3d90bBae3ae206d22b208160d",
     publisher: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a",
+  },
+  "base-mainnet": {
+    name: "Base",
+    chainId: 8453,
+    explorer: "https://basescan.org",
+    contract: "0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A",
+    publisher: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a",
+    admin: "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472",
+    version: 2,
+    rpc: "https://mainnet.base.org",
+  },
+  "arc-mainnet": {
+    name: "Arc",
+    chainId: 5042,
+    explorer: "https://explorer.arc.io",
+    contract: "0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A",
+    publisher: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a",
+    admin: "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472",
+    version: 2,
+    rpc: "https://rpc.mainnet.arc.io",
   },
 };
 
@@ -117,6 +143,82 @@ export function bodyHashOf(print) {
   return keccak256Hex(new TextEncoder().encode(canonicalJson(body)));
 }
 
+const utf8 = (text) => new TextEncoder().encode(text);
+
+/** The first topic of TouchstoneAttestationV2's PrintPosted event, and postedAt(bytes32)'s selector. A test checks both against the compiler and a real log. */
+export const PRINT_POSTED_V2_TOPIC = keccak256Hex(utf8("PrintPosted(bytes32,string,string,string,uint64)"));
+export const POSTED_AT_SELECTOR = keccak256Hex(utf8("postedAt(bytes32)")).slice(0, 10);
+
+const hexToBytes = (hex) => {
+  const clean = String(hex).startsWith("0x") ? String(hex).slice(2) : String(hex);
+  if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) return undefined;
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  return out;
+};
+const wordAt = (bytes, offset) => {
+  if (offset < 0 || offset + 32 > bytes.length) return undefined;
+  let n = 0n;
+  for (let i = 0; i < 32; i++) n = (n << 8n) | BigInt(bytes[offset + i]);
+  return n;
+};
+
+/**
+ * The non-indexed fields of PrintPosted(bytes32 indexed bodyHash, string version, string printDate, string methodologyVersion, uint64 timestamp), from a log's `data`:
+ * four head words (three string offsets, then the timestamp) and the strings after them. Returns undefined for anything that does not fit the layout, and never throws.
+ */
+export function decodePrintPostedV2(data) {
+  const bytes = typeof data === "string" ? hexToBytes(data) : undefined;
+  if (!bytes || bytes.length < 128) return undefined;
+  const string = (headIndex) => {
+    const offset = wordAt(bytes, headIndex * 32);
+    // A string's offset is 32-byte aligned and past the four head words; anything else is not a layout the ABI produces.
+    if (offset === undefined || offset > BigInt(bytes.length) || offset % 32n !== 0n || offset < 128n) return undefined;
+    const start = Number(offset);
+    const length = wordAt(bytes, start);
+    if (length === undefined || length > BigInt(bytes.length)) return undefined;
+    const end = start + 32 + Number(length);
+    if (end > bytes.length) return undefined;
+    return new TextDecoder().decode(bytes.slice(start + 32, end));
+  };
+  const version = string(0);
+  const printDate = string(1);
+  const methodologyVersion = string(2);
+  const timestamp = wordAt(bytes, 96);
+  if (version === undefined || printDate === undefined || methodologyVersion === undefined || timestamp === undefined) return undefined;
+  return { version, printDate, methodologyVersion, timestamp: Number(timestamp) };
+}
+
+/** Look for the PrintPosted event carrying `hash`, from `contract`, in a transaction receipt as eth_getTransactionReceipt returns it. A reverted transaction has none. */
+export function findPrintPostedInReceipt(receipt, contract, hash) {
+  if (!receipt || receipt.status !== "0x1" || !Array.isArray(receipt.logs)) return undefined;
+  for (const log of receipt.logs) {
+    if (String(log?.address ?? "").toLowerCase() !== contract.toLowerCase()) continue;
+    const [topic0, bodyHash] = log?.topics ?? [];
+    if (String(topic0 ?? "").toLowerCase() !== PRINT_POSTED_V2_TOPIC) continue;
+    if (String(bodyHash ?? "").toLowerCase() !== hash.toLowerCase()) continue;
+    const fields = decodePrintPostedV2(log.data);
+    if (fields === undefined) continue;
+    return { block: Number(BigInt(log.blockNumber)), ...fields };
+  }
+  return undefined;
+}
+
+/** One JSON-RPC call. Throws on an HTTP error or an error the node returns; resolves with the result, which is null for an unknown transaction. */
+async function rpcCall(fetchFn, url, method, params) {
+  const res = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body = await res.json();
+  if (body?.error) throw new Error(String(body.error.message ?? "RPC error"));
+  return body?.result;
+}
+
+/** postedAt(bodyHash) on the contract: the Unix time the hash was first recorded, 0 if never. */
+async function postedAtOn(fetchFn, chain, hash) {
+  const result = await rpcCall(fetchFn, chain.rpc, "eth_call", [{ to: chain.contract, data: `${POSTED_AT_SELECTOR}${hash.slice(2)}` }, "latest"]);
+  return BigInt(typeof result === "string" && result.startsWith("0x") && result.length > 2 ? result : "0x0");
+}
+
 /** Look for a PrintPosted event carrying `hash` in an anchor transaction's logs, as the explorer returns them (Blockscout API v2). */
 export function findPrintPosted(logs, contract, hash) {
   for (const item of logs?.items ?? []) {
@@ -159,6 +261,33 @@ export async function checkAnchors(print, hash, fetchFn = fetch) {
         problems.push(`${label}: unknown chain`);
         continue;
       }
+      if (chain.version === 2) {
+        let receipt;
+        try {
+          receipt = await rpcCall(fetchFn, chain.rpc, "eth_getTransactionReceipt", [anchor.tx_hash]);
+        } catch (err) {
+          lines.push(`${label}: lookup failed on ${new URL(chain.rpc).host}: ${err instanceof Error ? err.message : err}`);
+          problems.push(`${label}: lookup failed`);
+          continue;
+        }
+        if (receipt === null || receipt === undefined) {
+          lines.push(`${label}: lookup failed: ${new URL(chain.rpc).host} does not know transaction ${anchor.tx_hash}`);
+          problems.push(`${label}: lookup failed`);
+          continue;
+        }
+        const posted = findPrintPostedInReceipt(receipt, chain.contract, hash);
+        if (!posted) {
+          lines.push(`${label}: NOT FOUND: no PrintPosted event carrying this hash in ${anchor.tx_hash} from ${chain.contract}`);
+          problems.push(`${label}: not found`);
+          continue;
+        }
+        verified += 1;
+        lines.push(
+          `ANCHORED on ${label}: tx ${anchor.tx_hash}, block ${posted.block}, ${new Date(posted.timestamp * 1000).toISOString()}, version ${posted.version}, print date ${posted.printDate}, methodology ${posted.methodologyVersion}`,
+        );
+        lines.push(`  contract ${chain.contract} (published by ${chain.publisher}; its admin can replace the publisher, so call publisher() for the current one)`);
+        continue;
+      }
       let res;
       try {
         res = await fetchFn(`${chain.explorer}/api/v2/transactions/${anchor.tx_hash}/logs`);
@@ -181,6 +310,22 @@ export async function checkAnchors(print, hash, fetchFn = fetch) {
       verified += 1;
       lines.push(`ANCHORED on ${label}: tx ${anchor.tx_hash}, block ${found.block}, ${new Date(found.timestamp * 1000).toISOString()}, version ${found.version}`);
       lines.push(`  contract ${chain.contract} (publisher ${chain.publisher})`);
+    } else if (anchor.status === "already-anchored" && chain?.version === 2) {
+      let postedAt;
+      try {
+        postedAt = await postedAtOn(fetchFn, chain, hash);
+      } catch (err) {
+        lines.push(`${label}: lookup failed on ${new URL(chain.rpc).host}: ${err instanceof Error ? err.message : err}`);
+        problems.push(`${label}: lookup failed`);
+        continue;
+      }
+      if (postedAt === 0n) {
+        lines.push(`${label}: NOT FOUND: the print says it was already anchored by an earlier run, but ${chain.contract} says this hash was never anchored`);
+        problems.push(`${label}: not found`);
+        continue;
+      }
+      verified += 1;
+      lines.push(`ANCHORED on ${label} (by an earlier run, no transaction recorded): postedAt ${new Date(Number(postedAt) * 1000).toISOString()} on ${chain.contract}`);
     } else if (anchor.status === "already-anchored") {
       lines.push(
         `${label}: recorded as already anchored by an earlier run, with no transaction recorded. Check it with postedAt(bodyHash) on ${chain?.contract ?? "the contract"}; this script does not.`,

@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { TOUCHSTONE_ATTESTATION_V2_ABI } from "@touchstone/print";
 import { EXCLUDED_FIELDS, RAW_PRINT_URL, VERIFY_SCRIPT_URL, buildVerificationSpec, verificationExampleOf } from "./verify-recipe.js";
 import type { ChainInfo } from "./data.js";
 
 const BASE: ChainInfo = { slug: "base-sepolia", name: "Base Sepolia", chainId: 84532, attestationAddress: "0xF60701793eD168ffd6e818e1DCcb600393297190", publisherAddress: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a", explorerBaseUrl: "https://base-sepolia.blockscout.com", anchoringLive: true };
 const ARC: ChainInfo = { slug: "arc-testnet", name: "Arc Testnet", chainId: 5042002, attestationAddress: "0x12b886b043feABc3d90bBae3ae206d22b208160d", publisherAddress: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a", explorerBaseUrl: "https://testnet.arcscan.app", anchoringLive: false };
+
+const BASE_MAINNET: ChainInfo = { slug: "base-mainnet", name: "Base", chainId: 8453, contractVersion: 2, attestationAddress: "0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A", publisherAddress: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a", adminAddress: "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472", rpcUrl: "https://mainnet.base.org", explorerBaseUrl: "https://basescan.org", anchoringLive: false };
+const ARC_MAINNET: ChainInfo = { ...BASE_MAINNET, slug: "arc-mainnet", name: "Arc", chainId: 5042, rpcUrl: "https://rpc.mainnet.arc.io", explorerBaseUrl: "https://explorer.arc.io" };
 
 interface SpecView {
   body_hash: { remove_fields: string[]; canonicalisation: string; hash: string };
@@ -92,3 +96,58 @@ describe("verificationExampleOf", () => {
   });
 });
 
+describe("buildVerificationSpec with the second contract on the mainnets", () => {
+  type ChainView = Record<string, unknown> & { slug: string; abi: string[] };
+  const spec = buildVerificationSpec({ chains: [BASE, ARC, BASE_MAINNET, ARC_MAINNET] }) as unknown as { version: number; chains: ChainView[]; steps: string[]; signature: { expected_signer: string } };
+  const [base, arc, baseMain, arcMain] = spec.chains;
+  const V1_EVENT = "event PrintPosted(bytes32 indexed bodyHash, string version, uint64 timestamp)";
+  const V2_EVENT = "event PrintPosted(bytes32 indexed bodyHash, string version, string printDate, string methodologyVersion, uint64 timestamp)";
+
+  it("is version 2 of the spec, because a chain's ABI and lookup now differ by chain", () => {
+    expect(spec.version).toBe(2);
+  });
+
+  it("names the first contract and its lookup for the test chains, unchanged: explorer logs, a fixed publisher, the three-field event", () => {
+    for (const c of [base, arc]) {
+      expect(c).toMatchObject({ contract_name: "TouchstoneAttestation", contract_version: 1, lookup: "explorer", publisher_immutable: true });
+      expect(c.abi).toContain(V1_EVENT);
+      expect("rpc" in c || "admin" in c).toBe(false);
+    }
+  });
+
+  it("names the second contract for Base and Arc: its own address, the RPC to read the receipt from, the admin, and a publisher that is not fixed", () => {
+    expect(baseMain).toMatchObject({
+      slug: "base-mainnet", chain_id: 8453, contract_name: "TouchstoneAttestationV2", contract_version: 2, lookup: "rpc",
+      attestation_contract: BASE_MAINNET.attestationAddress, rpc: "https://mainnet.base.org", admin: BASE_MAINNET.adminAddress,
+      publisher_immutable: false, publisher_at_deployment: BASE_MAINNET.publisherAddress, explorer: "https://basescan.org",
+    });
+    expect(arcMain).toMatchObject({ slug: "arc-mainnet", chain_id: 5042, rpc: "https://rpc.mainnet.arc.io", lookup: "rpc" });
+    expect(String(baseMain.publisher_note)).toMatch(/publisher\(\)/);
+    expect(String(baseMain.publisher_note)).toMatch(/admin/);
+  });
+
+  it("gives the second contract's own event and getters, not the first's", () => {
+    expect(baseMain.abi).toContain(V2_EVENT);
+    expect(baseMain.abi).not.toContain(V1_EVENT);
+    expect(baseMain.abi).toContain("function admin() view returns (address)");
+    expect(baseMain.abi).toContain("function postedAt(bytes32 bodyHash) view returns (uint64)");
+  });
+
+  it("states the event's first topic, the one a real log carries", () => {
+    expect(baseMain.event_topic0).toBe("0x3d67f95ea61017591083df6c5ad026a27aaabd82d3b2170c439f6feb663a3e7e");
+  });
+
+  it("writes the second contract's event exactly as the compiled ABI has it", () => {
+    const event = TOUCHSTONE_ATTESTATION_V2_ABI.find((x) => x.type === "event" && x.name === "PrintPosted")!;
+    const text = `event PrintPosted(${event.inputs.map((i) => `${i.type}${i.indexed ? " indexed" : ""} ${i.name}`).join(", ")})`;
+    expect(text).toBe(V2_EVENT);
+  });
+
+  it("tells the reader both ways to look an anchor up, and to read publisher() live for the second contract", () => {
+    const steps = spec.steps.join("\n");
+    expect(steps).toMatch(/lookup/);
+    expect(steps).toContain("/api/v2/transactions/{tx_hash}/logs");
+    expect(steps).toContain("eth_getTransactionReceipt");
+    expect(spec.signature.expected_signer).toMatch(/publisher\(\)/);
+  });
+});

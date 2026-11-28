@@ -1,3 +1,4 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -120,11 +121,64 @@ describe("loadChains", () => {
   it("reads Base Sepolia then Arc Testnet from the deployment records, with name, chain id and whether anchoring is live", async () => {
     const { loadChains } = await import("./data.js");
     const chains = await loadChains(resolve(process.cwd(), "../data/deployments"));
-    expect(chains.map((c) => c.slug)).toEqual(["base-sepolia", "arc-testnet"]);
+    expect(chains.map((c) => c.slug)).toEqual(["base-sepolia", "arc-testnet", "base-mainnet", "arc-mainnet"]);
     expect(chains[0]).toMatchObject({ name: "Base Sepolia", chainId: 84532, anchoringLive: true });
     expect(chains[1]).toMatchObject({ name: "Arc Testnet", chainId: 5042002, anchoringLive: false });
     expect(chains[1].attestationAddress).toMatch(/^0x[0-9a-fA-F]{40}$/);
     expect(chains[1].publisherAddress).toBe(chains[0].publisherAddress);
+  });
+});
+
+describe("loadChains: the two mainnets run the second contract", () => {
+  it("reads Base and Arc from their deployment records: the V2 address, its admin, the RPC, and not live until a print carries an anchor there", async () => {
+    const { loadChains } = await import("./data.js");
+    const chains = await loadChains(resolve(process.cwd(), "../data/deployments"));
+    const [baseSepolia, arcTestnet, base, arc] = chains;
+    // The test chains' records hold both contracts; prints are anchored on the first, so that is the one shown.
+    expect(baseSepolia).toMatchObject({ contractVersion: 1, attestationAddress: "0xF60701793eD168ffd6e818e1DCcb600393297190" });
+    expect(arcTestnet).toMatchObject({ contractVersion: 1, attestationAddress: "0x12b886b043feABc3d90bBae3ae206d22b208160d" });
+    expect(base).toMatchObject({
+      slug: "base-mainnet", name: "Base", chainId: 8453, contractVersion: 2, anchoringLive: false,
+      attestationAddress: "0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A",
+      publisherAddress: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a",
+      adminAddress: "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472",
+      rpcUrl: "https://mainnet.base.org", explorerBaseUrl: "https://basescan.org",
+    });
+    expect(arc).toMatchObject({ slug: "arc-mainnet", name: "Arc", chainId: 5042, contractVersion: 2, anchoringLive: false, rpcUrl: "https://rpc.mainnet.arc.io" });
+    // The first contract's chains have no admin: its publisher is fixed.
+    expect(baseSepolia.adminAddress).toBeUndefined();
+  });
+
+  it("accepts a record that has only the second contract, and refuses one with neither, saying which file", async () => {
+    const { loadChainInfo } = await import("./data.js");
+    const dir = mkdtempSync(join(tmpdir(), "chains-"));
+    try {
+      const only2 = join(dir, "some-mainnet.json");
+      writeFileSync(only2, JSON.stringify({ network: { name: "Some", chainId: 1, explorer: "https://e", rpcUrl: "https://r" }, contracts: { TouchstoneAttestationV2: { address: "0xA", constructorArgs: { publisher_: "0xP", admin_: "0xD" } } } }));
+      expect(await loadChainInfo(only2)).toMatchObject({ contractVersion: 2, attestationAddress: "0xA", publisherAddress: "0xP", adminAddress: "0xD", rpcUrl: "https://r" });
+      const none = join(dir, "empty.json");
+      writeFileSync(none, JSON.stringify({ network: { explorer: "https://e" }, contracts: {} }));
+      await expect(loadChainInfo(none)).rejects.toThrow(/empty\.json.*no attestation contract/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("works out whether a mainnet is live from the prints, like any further chain", async () => {
+    const { withAnchoringFromPrints } = await import("./data.js");
+    const chains = [
+      { slug: "base-sepolia", attestationAddress: "0xa", publisherAddress: "0xp", explorerBaseUrl: "https://b", anchoringLive: true },
+      { slug: "base-mainnet", attestationAddress: "0xb", publisherAddress: "0xp", explorerBaseUrl: "https://m" },
+      { slug: "arc-mainnet", attestationAddress: "0xb", publisherAddress: "0xp", explorerBaseUrl: "https://n" },
+    ];
+    const onFirst = { chain: "base-sepolia", status: "anchored" as const, tx_hash: "0x1" };
+    const print = (date: string, extra: unknown[]) => ({ date, anchor: { ...onFirst, additional_anchors: extra } }) as never;
+    const out = withAnchoringFromPrints(chains, [
+      print("2026-11-30", [{ chain: "base-mainnet", status: "anchored", tx_hash: "0x2" }, { chain: "arc-mainnet", status: "failed" }]),
+      print("2026-11-29", [{ chain: "base-mainnet", status: "anchored", tx_hash: "0x3" }]),
+    ]);
+    expect(out[1]).toMatchObject({ anchoringLive: true, anchoringStartedOn: "2026-11-29" });
+    expect(out[2]).toMatchObject({ anchoringLive: false });
   });
 });
 

@@ -12,6 +12,7 @@ import {
   describeMainnetPlans,
   mainnetReadTargets,
   planMainnetAnchors,
+  resolveAttestationTarget,
   type MainnetPlan,
 } from "./mainnet.js";
 
@@ -288,5 +289,43 @@ describe("the committed mainnet deployment records", () => {
       });
       expect(v2.deploymentTx).toMatch(/^0x[0-9a-f]{64}$/);
     }
+  });
+});
+
+describe("resolveAttestationTarget: what the command-line verifier reads for a network", () => {
+  const testnetRecord = (address: string) => ({
+    network: { chainId: 84532 },
+    contracts: { TouchstoneAttestation: { address }, TouchstoneEscrow: { address: "0xesc" } },
+    usdc: { address: "0xusdc" },
+  });
+
+  it("gives a mainnet its second-contract address and its endpoints, public one last, with no secret needed", () => {
+    deployBoth();
+    const t = resolveAttestationTarget("base-mainnet", {}, dir);
+    expect(t).toEqual({ network: "base-mainnet", contractName: "TouchstoneAttestationV2", address: BASE_CONTRACT, rpcUrls: ["https://mainnet.base.org"] });
+    const arc = resolveAttestationTarget("arc-mainnet", { ARC_MAINNET_RPC_URL: "https://a.example/k" }, dir);
+    expect(arc.address).toBe(ARC_CONTRACT);
+    expect(arc.rpcUrls).toEqual(["https://a.example/k", "https://rpc.mainnet.arc.io"]);
+  });
+
+  it("gives a test chain the first contract's address and the endpoint its own variable names", () => {
+    deploy("base-sepolia", testnetRecord("0xF60701793eD168ffd6e818e1DCcb600393297190"));
+    const t = resolveAttestationTarget("base-sepolia", { BASE_SEPOLIA_RPC_URL: "https://s.example/k" }, dir);
+    expect(t).toEqual({ network: "base-sepolia", contractName: "TouchstoneAttestation", address: "0xF60701793eD168ffd6e818e1DCcb600393297190", rpcUrls: ["https://s.example/k"] });
+  });
+
+  it("names the variable it needs when a test chain has no endpoint set", () => {
+    deploy("arc-testnet", testnetRecord("0xA"));
+    expect(() => resolveAttestationTarget("arc-testnet", {}, dir)).toThrow(/ARC_TESTNET_RPC_URL is not set/);
+  });
+
+  it("refuses a mainnet with no usable record, saying why, rather than reading some other contract", () => {
+    expect(() => resolveAttestationTarget("base-mainnet", {}, dir)).toThrow(/base-mainnet.*not deployed/i);
+    deploy("base-mainnet", record(84532, BASE_CONTRACT));
+    expect(() => resolveAttestationTarget("base-mainnet", {}, dir)).toThrow(/84532.*8453|8453.*84532/);
+  });
+
+  it("refuses a network it has no record for", () => {
+    expect(() => resolveAttestationTarget("nowhere", { NOWHERE_RPC_URL: "https://x" }, dir)).toThrow(/nowhere/);
   });
 });

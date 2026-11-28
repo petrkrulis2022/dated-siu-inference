@@ -155,10 +155,27 @@ Deploying cost the relayer about 0.0000035 ETH on Base and 0.0149 USDC on Arc.
    2026-11-29 (the 2026-11-28 prints were published before this and are not backfilled). After 14
    consecutive clean days on the cross-chain check, propose `required`.
 
-Not covered here: verification surfaces for the new chains and the second contract's event (the site's
-verify recipe and `verify-print.mjs`, the print page); the corrections publisher
-(`cli/publish-corrections.ts`), which still anchors on the testnets only; the wallet labels for the
-four addresses above in the operator console, which need a one-off sync of its label table.
+## How a reader checks a mainnet anchor
+
+- **The print page** has a section per chain, so Base and Arc each show their contract, the publisher
+  it was deployed with, the admin that can replace it, and the anchor transaction once there is one.
+  Until a print carries an anchor on a chain the page says anchoring there has not started.
+- **`verify.json`** (spec version 2) says per chain which contract it is, how to look an anchor up and
+  which event to read. The test chains are looked up through an explorer's logs. Base and Arc are looked
+  up over the chain's own JSON-RPC: the transaction receipt, the log from the contract with the event's
+  first topic and the print's body hash, decoded as the entry's ABI says. This needs no explorer, which
+  matters because Base's and Arc's explorers are behind a browser challenge that scripts cannot pass.
+- **`verify-print.mjs`** does that lookup, decoding the event with no library, and checks an entry
+  recorded as `already-anchored` with `postedAt(bodyHash)`. It still does not check the signature.
+- **`verify-onchain <print> base-mainnet`** does check it: it recovers the signer from the print's own
+  signature and compares it with the contract's live `publisher()`. With the print-signing key as the
+  publisher this matches. If the admin ever replaces the publisher, prints signed by the old key stop
+  matching the live value, and the page's wording says to compare with `publisher()`.
+
+Not covered here: the corrections publisher (`cli/publish-corrections.ts`), which still anchors on the
+testnets only; the operator console, whose verifier checks each print's first chain and so is unaffected;
+and the wallet labels for the four addresses above in the console, which need a one-off sync of its
+label table.
 
 ## Testnet rehearsal (Phase 1, 2026-11-28)
 

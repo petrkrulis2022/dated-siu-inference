@@ -114,7 +114,7 @@ export function renderForAgentsPage(chains: ChainInfo[] = [], siu: SiuPrices = {
     <li>GET the print JSON: <code>${esc(RAW_PRINT_URL)}{print_id}.json</code> (the index of every print is <code>${esc(RAW_PRINT_URL)}index.json</code>).</li>
     <li>Remove exactly these fields and keep the rest as published: ${EXCLUDED_FIELDS.map((f) => `<code>${esc(f)}</code>`).join(", ")}.</li>
     <li>Canonicalise the rest with RFC 8785 (JCS), then take the keccak256 hash of its UTF-8 bytes (original Keccak padding, as Ethereum uses). That is the body hash.</li>
-    <li>For each chain the print was anchored on — the print's <code>anchor</code> (Base Sepolia), then each entry of <code>anchor.additional_anchors</code> (Arc Testnet) — GET <code>{explorer}/api/v2/transactions/{tx_hash}/logs</code> and find the <code>PrintPosted</code> event from that chain's contract whose <code>bodyHash</code> equals yours. Its <code>timestamp</code> is when the hash was first recorded. An entry recorded as <code>failed</code> or <code>skipped</code> has no transaction to check; the print is valid without it.</li>
+    <li>For each chain the print was anchored on — the print's <code>anchor</code> (Base Sepolia), then each entry of <code>anchor.additional_anchors</code> (Arc Testnet, Base, Arc) — look the transaction up the way that chain's <code>lookup</code> in verify.json says. For <code>explorer</code>: GET <code>{explorer}/api/v2/transactions/{tx_hash}/logs</code> and find the <code>PrintPosted</code> event from that chain's contract whose <code>bodyHash</code> equals yours. For <code>rpc</code> (Base and Arc, which run the second contract): POST <code>{rpc}</code> an <code>eth_getTransactionReceipt</code> for the transaction and find the log from that contract with the <code>event_topic0</code> and your body hash as its topics. Either way the <code>timestamp</code> is when the hash was first recorded. An entry recorded as <code>failed</code> or <code>skipped</code> has no transaction to check; the print is valid without it.</li>
   </ol>
   <div class="code-block">
     <pre>curl -O ${esc(VERIFY_SCRIPT_URL)}
@@ -126,17 +126,19 @@ node verify-print.mjs 2026-10-14</pre>
       ? ""
       : `<div class="table-scroll">
     <table>
-      <thead><tr><th>Chain</th><th>TouchstoneAttestation</th><th>Publisher</th><th>Anchoring</th></tr></thead>
+      <thead><tr><th>Chain</th><th>Contract</th><th>Publisher</th><th>Anchoring</th></tr></thead>
       <tbody>${chains
-        .map(
-          (c) =>
-            `<tr><td>${esc(chainName(c))}</td><td><a href="${esc(c.explorerBaseUrl)}/address/${esc(c.attestationAddress)}"><code>${esc(c.attestationAddress)}</code></a></td><td><code>${esc(c.publisherAddress)}</code></td><td>${c.anchoringLive === false ? "not yet live" : c.anchoringStartedOn !== undefined ? `live from the print dated ${esc(c.anchoringStartedOn)}` : "live"}</td></tr>`,
-        )
+        .map((c) => {
+          const second = c.contractVersion === 2;
+          const contract = `${second ? "TouchstoneAttestationV2" : "TouchstoneAttestation"}<br><a href="${esc(c.explorerBaseUrl)}/address/${esc(c.attestationAddress)}"><code>${esc(c.attestationAddress)}</code></a>`;
+          const publisher = `<code>${esc(c.publisherAddress)}</code>${second ? `<br>at deployment; the admin can replace it${c.adminAddress !== undefined ? ` (admin <code>${esc(c.adminAddress)}</code>)` : ""}` : ""}`;
+          return `<tr><td>${esc(chainName(c))}</td><td>${contract}</td><td>${publisher}</td><td>${c.anchoringLive === false ? "not yet live" : c.anchoringStartedOn !== undefined ? `live from the print dated ${esc(c.anchoringStartedOn)}` : "live"}</td></tr>`;
+        })
         .join("\n      ")}</tbody>
     </table>
   </div>`
   }
-  <p class="note">These contracts are on test networks. Anchoring proves that a print existed in this exact form by a given time; it does not prove the print's numbers are right.</p>
+  <p class="note">${chains.some((c) => c.contractVersion === 2) ? "Base Sepolia and Arc Testnet are test networks; Base and Arc are mainnets." : "These contracts are on test networks."} Anchoring proves that a print existed in this exact form by a given time; it does not prove the print's numbers are right.</p>
 </section>
 
 <section class="block" id="try-it-here">

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { decodeErrorResult, encodeErrorResult, keccak256, toBytes } from "viem";
 import { ALREADY_POSTED_SELECTOR } from "./attestation.js";
-import { TOUCHSTONE_ATTESTATION_V2_ABI as ABI } from "./v2.js";
+import { PRINT_POSTED_V2_TOPIC, TOUCHSTONE_ATTESTATION_V2_ABI as ABI } from "./v2.js";
 
 /**
  * The ABI this client uses, pinned to the contract's own source: a name or type that drifts from
@@ -61,5 +61,11 @@ describe("TOUCHSTONE_ATTESTATION_V2_ABI against the Solidity source", () => {
   it("agrees with attestation.ts on AlreadyPosted()'s selector, so an idempotent re-post is recognised on V2 too", () => {
     expect(keccak256(toBytes("AlreadyPosted()")).slice(0, 10)).toBe(ALREADY_POSTED_SELECTOR);
     expect(abiErrors).toContain("AlreadyPosted()");
+  });
+
+  it("has the event's first topic a real on-chain log carries (the rehearsal transaction 0x0732eb65…3deb on Base Sepolia)", () => {
+    expect(PRINT_POSTED_V2_TOPIC).toBe("0x3d67f95ea61017591083df6c5ad026a27aaabd82d3b2170c439f6feb663a3e7e");
+    const event = ABI.find((x) => x.type === "event" && x.name === "PrintPosted")!;
+    expect(keccak256(toBytes(`${event.name}(${event.inputs.map((i) => i.type).join(",")})`))).toBe(PRINT_POSTED_V2_TOPIC);
   });
 });

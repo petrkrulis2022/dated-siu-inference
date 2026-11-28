@@ -93,6 +93,39 @@ describe("renderForAgentsPage: verify a print yourself", () => {
     expect(html).toContain("not yet live");
   });
 
+  describe("with Base and Arc mainnet on the second contract", () => {
+    const MAINNETS = [
+      { slug: "base-mainnet", name: "Base", chainId: 8453, contractVersion: 2 as const, attestationAddress: "0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A", publisherAddress: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a", adminAddress: "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472", rpcUrl: "https://mainnet.base.org", explorerBaseUrl: "https://basescan.org", anchoringLive: false },
+      { slug: "arc-mainnet", name: "Arc", chainId: 5042, contractVersion: 2 as const, attestationAddress: "0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A", publisherAddress: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a", adminAddress: "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472", rpcUrl: "https://rpc.mainnet.arc.io", explorerBaseUrl: "https://explorer.arc.io", anchoringLive: true, anchoringStartedOn: "2026-11-29" },
+    ];
+    const ALL = [...CHAINS, ...MAINNETS];
+
+    it("lists the mainnets by their contract name, with the admin who can replace the publisher", () => {
+      const html = renderForAgentsPage(ALL);
+      expect(html).toContain("TouchstoneAttestationV2");
+      expect(html).toContain("0x9778A011F40704E2cDc3b22c3b2484Ce110EC472");
+      expect(html).toMatch(/admin can replace/i);
+      expect(html).toContain("https://basescan.org/address/0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A");
+      expect(html).toContain("live from the print dated 2026-11-29");
+    });
+
+    it("no longer says every contract is on a test network, and says which are", () => {
+      const html = renderForAgentsPage(ALL);
+      expect(html).not.toContain("These contracts are on test networks");
+      expect(html).toMatch(/Base Sepolia and Arc Testnet are test networks; Base and Arc are mainnets/);
+    });
+
+    it("tells an agent the mainnet anchors are looked up over the chain's own RPC, and that a mainnet entry can also be failed or skipped", () => {
+      const html = renderForAgentsPage(ALL);
+      expect(html).toContain("eth_getTransactionReceipt");
+      expect(html).toContain("<code>failed</code> or <code>skipped</code>");
+    });
+  });
+
+  it("keeps saying the contracts are on test networks when only the test chains are listed", () => {
+    expect(renderForAgentsPage(CHAINS)).toContain("These contracts are on test networks");
+  });
+
   it("tells an agent where the further chain's anchor is, and that a failed or skipped entry is not an error", () => {
     const html = renderForAgentsPage(CHAINS);
     expect(html).toContain("anchor.additional_anchors");

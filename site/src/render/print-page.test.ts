@@ -753,6 +753,76 @@ describe("renderPrintPage: the verification recipe and one section per chain", (
     expect(html).toContain("<dt>Anchor tx</dt>");
   });
 
+  describe("Base and Arc mainnet, on the second contract", () => {
+    const BASE_MAIN = {
+      slug: "base-mainnet", name: "Base", chainId: 8453, contractVersion: 2 as const,
+      attestationAddress: "0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A", publisherAddress: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a",
+      adminAddress: "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472", rpcUrl: "https://mainnet.base.org", explorerBaseUrl: "https://basescan.org", anchoringLive: false,
+    };
+    const ARC_MAIN = { ...BASE_MAIN, slug: "arc-mainnet", name: "Arc", chainId: 5042, rpcUrl: "https://rpc.mainnet.arc.io", explorerBaseUrl: "https://explorer.arc.io" };
+    const ALL = [BASE_CHAIN, ARC_CHAIN, BASE_MAIN, ARC_MAIN] as unknown as (typeof BASE_CHAIN)[];
+    const BASE_TX = `0x${"33".repeat(32)}`;
+    const ARC_TX = `0x${"44".repeat(32)}`;
+    const sectionOf = (html: string, heading: string, next: string) => html.slice(html.indexOf(heading), html.indexOf(next, html.indexOf(heading)));
+    const withMain = (entries: Record<string, unknown>[]): Print =>
+      basePrint({ date: "2026-11-29", print_id: "2026-11-29", anchor: { chain: "base-sepolia", status: "anchored", tx_hash: TX, additional_anchors: entries } } as Partial<Print>);
+    const live = ALL.map((c) => ((c as unknown as { slug: string }).slug.endsWith("mainnet") ? { ...c, anchoringLive: true, anchoringStartedOn: "2026-11-29" } : c)) as unknown as (typeof BASE_CHAIN)[];
+
+    it("names the second contract in the mainnet sections and the first contract everywhere else", () => {
+      const html = render(anchored(), ALL);
+      expect(sectionOf(html, "Anchored on Base</h3>", "Anchored on Arc</h3>")).toContain("<dt>TouchstoneAttestationV2</dt>");
+      expect(sectionOf(html, "Anchored on Arc</h3>", "All prints")).toContain("<dt>TouchstoneAttestationV2</dt>");
+      expect(sectionOf(html, "Anchored on Base Sepolia", "Anchored on Arc Testnet")).toContain("<dt>TouchstoneAttestation</dt>");
+      expect(sectionOf(html, "Anchored on Base Sepolia", "Anchored on Arc Testnet")).not.toContain("TouchstoneAttestationV2");
+    });
+
+    it("says the publisher is the one the contract was deployed with and that an admin can replace it, with the admin's address; the first contract's stays 'fixed'", () => {
+      const html = render(anchored(), ALL);
+      const base = sectionOf(html, "Anchored on Base</h3>", "Anchored on Arc</h3>");
+      expect(base).toContain("<dt>Publisher at deployment (the admin can replace it)</dt>");
+      expect(base).toContain(`<dt>Admin (can only replace the publisher)</dt><dd>${BASE_MAIN.adminAddress}`);
+      expect(base).not.toContain("Publisher (fixed in the contract)");
+      const sepolia = sectionOf(html, "Anchored on Base Sepolia", "Anchored on Arc Testnet");
+      expect(sepolia).toContain("<dt>Publisher (fixed in the contract)</dt>");
+      expect(sepolia).not.toContain("Admin (can only replace");
+    });
+
+    it("links a mainnet anchor transaction in full to that chain's explorer, in its own section only", () => {
+      const html = render(withMain([{ chain: "base-mainnet", status: "anchored", tx_hash: BASE_TX }, { chain: "arc-mainnet", status: "anchored", tx_hash: ARC_TX }]), live);
+      const base = sectionOf(html, "Anchored on Base</h3>", "Anchored on Arc</h3>");
+      const arc = sectionOf(html, "Anchored on Arc</h3>", "All prints");
+      expect(base).toContain(`<a href="https://basescan.org/tx/${BASE_TX}" title="${BASE_TX}">${BASE_TX}</a>`);
+      expect(arc).toContain(`<a href="https://explorer.arc.io/tx/${ARC_TX}" title="${ARC_TX}">${ARC_TX}</a>`);
+      expect(base).not.toContain(ARC_TX);
+      expect(arc).not.toContain(BASE_TX);
+      expect(base).toContain("PrintPosted");
+    });
+
+    it("says anchoring there has not started while no print carries an anchor on it, and does not imply one", () => {
+      const html = render(anchored(), ALL);
+      expect(html).toContain("Anchoring on Base has not started");
+      expect(html).toContain("Anchoring on Arc has not started");
+      expect(sectionOf(html, "Anchored on Base</h3>", "Anchored on Arc</h3>")).not.toContain("basescan.org/tx/");
+    });
+
+    it("says a mainnet anchor that failed is best-effort and the print stands", () => {
+      const html = render(withMain([{ chain: "base-mainnet", status: "failed", notes: "rpc timeout" }]), live);
+      expect(sectionOf(html, "Anchored on Base</h3>", "Anchored on Arc</h3>")).toMatch(/not anchored on Base: failed.*rpc timeout.*best-effort/s);
+    });
+
+    it("tells the reader the one-command script reads Base and Arc over the chain's own RPC rather than an explorer", () => {
+      const html = render(anchored(), ALL);
+      expect(html).toMatch(/Base and Arc[^<]*public RPC/);
+    });
+
+    it("does not change what a page with only the first two chains says", () => {
+      const html = render(anchored(), [BASE_CHAIN, ARC_CHAIN]);
+      expect(html).not.toContain("TouchstoneAttestationV2");
+      expect(html).not.toContain("Admin (can only replace");
+      expect(html).not.toMatch(/public RPC/);
+    });
+  });
+
   describe("Arc Testnet anchors, read from anchor.additional_anchors", () => {
     const ARC_TX = `0x${"22".repeat(32)}`;
     const ARC_LIVE = { ...ARC_CHAIN, anchoringLive: true, anchoringStartedOn: "2026-08-15" };
