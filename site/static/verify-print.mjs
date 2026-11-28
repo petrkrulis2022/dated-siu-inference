@@ -20,7 +20,7 @@
 // 1: a mismatch, no anchor found, or a lookup failed. A further chain recorded as "failed" or "skipped" is printed as recorded and is not an error:
 // anchoring on a further chain is best-effort by design, and the print and its first anchor stand without it.
 
-/* global fetch, TextEncoder */
+/* global fetch, TextEncoder, TextDecoder, URL */
 import { readFileSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
