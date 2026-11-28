@@ -7,6 +7,7 @@ import type {
   SettledEvent,
 } from "./cache.js";
 import { emptyCache } from "./cache.js";
+import { fetchBlockscoutLogs } from "./blockscout.js";
 
 /**
  * The public `sepolia.base.org` endpoint rate-limits in practice — confirmed live while building
@@ -121,7 +122,14 @@ export interface IndexerConfig {
    * RPC endpoint silently works today only because it hasn't pruned that far yet; it is not a
    * safe long-term substitute for an archive endpoint, and never was — this indexer has scanned
    * from a fixed historical deployment block since it was first written. */
-  archiveRpcUrl: string;
+  archiveRpcUrl?: string;
+  /** A Blockscout explorer's root (deployment.network.explorer). When set, events and their block
+   * times are read from it instead of scanning blocks over RPC: the RPC scan is about 1.8 million
+   * requests for a cold start now (see ./blockscout.ts), so every real caller sets this. Without it,
+   * archiveRpcUrl is required and the old block-range scan is used. */
+  explorerApiUrl?: string;
+  /** For tests: the fetch the explorer reader uses. */
+  fetchImpl?: typeof fetch;
   escrowAddress: string;
   escrowDeployBlock: bigint;
   attestationAddress: string;
@@ -154,6 +162,8 @@ interface DecodedLog {
   args: Record<string, unknown>;
   blockNumber: bigint;
   transactionHash: Hex;
+  /** Set when the log came from the explorer, which states each block's time. */
+  timestamp?: string;
 }
 
 /** `events` (the ABI's event fragments) is passed straight to viem's `getLogs`, which decodes
@@ -232,7 +242,12 @@ export async function indexNewEvents(
   // comment for which calls need it and why. Both clients may point at the same URL in
   // deployments where that's still true (nothing has been pruned yet), but the code never
   // assumes that.
-  const archiveClient = createPublicClient({ transport: http(config.archiveRpcUrl) }) as PublicClient;
+  const explorer = config.explorerApiUrl;
+  if (!explorer && !config.archiveRpcUrl)
+    throw new Error("the indexer needs an explorer address (explorerApiUrl) or an archive RPC (archiveRpcUrl)");
+  const archiveClient = explorer
+    ? undefined
+    : (createPublicClient({ transport: http(config.archiveRpcUrl) }) as PublicClient);
   const chunkSize = config.chunkSize ?? DEFAULT_CHUNK_SIZE;
   const latest = config.toBlockOverride ?? (await withRpcBackoff(() => client.getBlockNumber()));
 
@@ -268,17 +283,22 @@ export async function indexNewEvents(
           ),
         ]);
 
-  const escrowEvents =
-    escrowFrom <= latest
-      ? await scanRange(
-          archiveClient,
-          escrowAddress,
-          TOUCHSTONE_ESCROW_EVENTS_ABI.filter((item) => item.type === "event"),
-          escrowFrom,
-          latest,
-          chunkSize,
-        )
-      : [];
+  const readLogs = async (
+    address: Hex,
+    events: readonly AbiEvent[],
+    from: bigint,
+  ): Promise<DecodedLog[]> =>
+    from > latest
+      ? []
+      : explorer
+        ? fetchBlockscoutLogs({ baseUrl: explorer, address, events, fromBlock: from, toBlock: latest, fetchImpl: config.fetchImpl })
+        : scanRange(archiveClient!, address, events, from, latest, chunkSize);
+
+  const escrowEvents = await readLogs(
+    escrowAddress,
+    TOUCHSTONE_ESCROW_EVENTS_ABI.filter((item) => item.type === "event"),
+    escrowFrom,
+  );
   const newOpened = escrowEvents
     .filter((e) => e.eventName === "Opened")
     .map((e) => ({ blockNumber: e.blockNumber, txHash: e.transactionHash, args: e.args }));
@@ -289,17 +309,11 @@ export async function indexNewEvents(
     .filter((e) => e.eventName === "Expired")
     .map((e) => ({ blockNumber: e.blockNumber, txHash: e.transactionHash, args: e.args }));
 
-  const attestationEvents =
-    attestationFrom <= latest
-      ? await scanRange(
-          archiveClient,
-          attestationAddress,
-          TOUCHSTONE_ATTESTATION_EVENTS_ABI,
-          attestationFrom,
-          latest,
-          chunkSize,
-        )
-      : [];
+  const attestationEvents = await readLogs(
+    attestationAddress,
+    TOUCHSTONE_ATTESTATION_EVENTS_ABI,
+    attestationFrom,
+  );
   const newPrintPosted = attestationEvents
     .filter((e) => e.eventName === "PrintPosted")
     .map((e) => ({ blockNumber: e.blockNumber, txHash: e.transactionHash, args: e.args }));
@@ -309,7 +323,10 @@ export async function indexNewEvents(
     ...newSettled.map((e) => e.blockNumber),
     ...newExpired.map((e) => e.blockNumber),
   ];
-  const timestamps = await timestampsFor(archiveClient, allBlocks);
+  // The explorer states each block's time; the RPC path asks the archive node for each block.
+  const timestamps = archiveClient
+    ? await timestampsFor(archiveClient, allBlocks)
+    : new Map(escrowEvents.flatMap((e) => (e.timestamp ? [[e.blockNumber, e.timestamp] as const] : [])));
 
   const opened: OpenedEvent[] = newOpened.map((e) => ({
     quoteHash: e.args.quoteHash as string,

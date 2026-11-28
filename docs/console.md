@@ -53,6 +53,14 @@ same convention every other script in this repo uses; no `dotenv` dependency). T
 does a quick incremental catch-up on every startup, so `pnpm console:index` is only needed for a
 guaranteed-fresh rebuild (after a cache-format change, or suspected corruption), not routine use.
 
+**Where the events come from.** The indexer reads each contract's events, with their block times,
+from the chain's Blockscout explorer (`explorerBaseUrl`, from `data/deployments/<chain>.json`; see
+`server/indexer/blockscout.ts`). A full backfill takes seconds. It replaced a block-range scan over
+RPC, which at 10 blocks per request would need about 1.8 million requests and never finished, so the
+deployed console's data stopped at 22 September 2026 until this change. No archive RPC is needed.
+The explorer is a free third-party service: if it is down the build fails loudly rather than
+publishing an empty history, and the last good deployment stays up.
+
 The event cache lives at `data/.cache/console/events.json` — derived, gitignored, regenerable
 from nothing by `pnpm console:index`. `packages/agents`' sellers additionally log every quote
 they issue to `data/.cache/quotes/<quoteHash>.json` (same gitignored convention) purely so this
