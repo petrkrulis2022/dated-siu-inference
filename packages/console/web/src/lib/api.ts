@@ -1,3 +1,4 @@
+import type { PaymentsReport } from "../../../server/lib/payments.js";
 export interface ConfigResponse {
   chainName: string;
   chainId: number;
@@ -144,6 +145,8 @@ async function getJson<T>(path: string): Promise<T> {
 
 export const api = {
   config: () => getJson<ConfigResponse>("/config"),
+  // Live from the settlement log, by the console's one function (worker/index.ts); not a static file.
+  payments: () => getJson<PaymentsReport>("/payments"),
   prints: () => getJson<PrintRow[]>("/prints"),
   // Not /prints/<id> — the static build writes the prints *list* at exactly that path
   // (build-static-api.ts), and a plain static filesystem can't have a file and a directory
