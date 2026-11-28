@@ -9,6 +9,7 @@ import {
   anchoringMode,
   buildMainnetSecondaries,
   describeMainnetPlans,
+  mainnetReadTargets,
   planMainnetAnchors,
   type MainnetPlan,
 } from "./mainnet.js";
@@ -232,5 +233,32 @@ describe("describeMainnetPlans", () => {
       expect(l).not.toContain(publisherKey);
     }
     expect(lines.some((l) => l.startsWith("MAINNET_ANCHOR_SKIPPED "))).toBe(false);
+  });
+});
+
+describe("mainnetReadTargets", () => {
+  it("lists the deployed chains with their V2 address and endpoints, public endpoint last, whatever the anchoring mode", () => {
+    deployBoth();
+    const { targets, problems } = mainnetReadTargets({ ARC_MAINNET_RPC_URL: "https://a.example/k" }, dir);
+    expect(problems).toEqual([]);
+    expect(targets).toEqual([
+      { chainName: "base-mainnet", contractAddress: BASE_CONTRACT, rpcUrls: ["https://mainnet.base.org"] },
+      { chainName: "arc-mainnet", contractAddress: ARC_CONTRACT, rpcUrls: ["https://a.example/k", "https://rpc.mainnet.arc.io"] },
+    ]);
+  });
+
+  it("leaves out a chain with no record, silently", () => {
+    deploy("arc-mainnet", record(5042, ARC_CONTRACT));
+    const { targets, problems } = mainnetReadTargets({}, dir);
+    expect(targets.map((t) => t.chainName)).toEqual(["arc-mainnet"]);
+    expect(problems).toEqual([]);
+  });
+
+  it("reports a record that cannot be used as a problem, rather than reading the wrong chain", () => {
+    deploy("base-mainnet", record(84532, BASE_CONTRACT));
+    const { targets, problems } = mainnetReadTargets({}, dir);
+    expect(targets).toEqual([]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/base-mainnet/);
   });
 });

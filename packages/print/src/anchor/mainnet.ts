@@ -146,6 +146,11 @@ function readDeployment(dir: string, target: MainnetTarget): DeploymentRead {
   return { found: true, ok: true, address: address as Address };
 }
 
+/** The configured endpoints for a chain, in order, then its public one. */
+function rpcUrlsFor(env: Env, target: MainnetTarget): string[] {
+  return [...target.rpcEnvVars.map((name) => env[name]?.trim()).filter((u): u is string => Boolean(u)), target.publicRpcUrl];
+}
+
 export function planMainnetAnchors(env: Env, deploymentsDir: string): MainnetPlan[] {
   if (anchoringMode(env) === "off") return [];
 
@@ -174,7 +179,7 @@ export function planMainnetAnchors(env: Env, deploymentsDir: string): MainnetPla
       return misconfigured(`${MAINNET_RELAYER_KEY_ENV} is also a publisher key; the relayer and the publisher must be different keys`);
     }
 
-    const rpcUrls = [...target.rpcEnvVars.map((name) => env[name]?.trim()).filter((u): u is string => Boolean(u)), target.publicRpcUrl];
+    const rpcUrls = rpcUrlsFor(env, target);
     return {
       chainName,
       status: "ready",
@@ -234,4 +239,21 @@ export function describeMainnetPlans(plans: readonly MainnetPlan[]): string[] {
     }
   }
   return lines;
+}
+
+/**
+ * What the daily check needs to read each deployed mainnet contract: its address and endpoints. It
+ * needs no key and does not depend on the anchoring mode. A record that cannot be used is a problem
+ * to report, never a reason to read some other chain.
+ */
+export function mainnetReadTargets(env: Env, deploymentsDir: string): { targets: { chainName: MainnetChainName; contractAddress: string; rpcUrls: string[] }[]; problems: string[] } {
+  const targets: { chainName: MainnetChainName; contractAddress: string; rpcUrls: string[] }[] = [];
+  const problems: string[] = [];
+  for (const target of MAINNET_TARGETS) {
+    const deployment = readDeployment(deploymentsDir, target);
+    if (!deployment.found) continue;
+    if (!deployment.ok) problems.push(`${target.chainName}: ${deployment.reason}`);
+    else targets.push({ chainName: target.chainName, contractAddress: deployment.address, rpcUrls: rpcUrlsFor(env, target) });
+  }
+  return { targets, problems };
 }
