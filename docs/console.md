@@ -8,7 +8,8 @@ page in `site/`, which stays a separate, plainer artefact for outside readers._
 
 ## Hard constraints — read this before anything else
 
-- **Read-only.** This package never imports a write-capable function from any `@touchstone/*`
+- **Read-only.** (One function reads the live payment log for the Payments tab: see below; it runs a single
+  constant `SELECT`.) This package never imports a write-capable function from any `@touchstone/*`
   package — no `signPrintBody`, `signQuote`, `writePrint`, `publishPrint`, no
   `openAndFund`/`settle`/`expire`, no private-key loader. It only ever constructs a viem _public_
   client, never a wallet client. There is no code path that could sign anything or send a
@@ -68,6 +69,21 @@ console can join a settlement back to what was actually quoted — see Panel 5 b
 matters.
 
 ## Panels
+
+**Payments (the one live tab).** Mainnet paid calls, read live from the settlement log (the Cloudflare
+D1 database the paid tools write on each payment), so it is current without a rebuild: paid calls and
+USDC received, split by who paid (`internal` is our own test wallets, `campaign` is funded by us, only
+`organic` is outside demand), by the listing that brought them (`?via=`), by tool, network and day,
+plus the latest payments with the payer, exact amount and an explorer link. Testnet payments are
+listed apart and never counted in the mainnet figures. Figures: `server/lib/payments.ts`.
+
+It is served by the console's one function, `worker/index.ts` (built to `dist/web/_worker.js`,
+Cloudflare Pages' advanced mode; `_routes.json` sends only `/api/payments` to it, so every other
+file is still served statically). The function is read-only: it can run one constant `SELECT`, and
+nothing in the request reaches the database. It sits behind the same Cloudflare Access login as the
+rest of the console. The database is bound to the production deployment only (Pages project
+settings: D1 binding `SETTLEMENTS`), so a preview deployment answers "not connected". It does not
+work in the local dev server.
 
 **1. Series.** Dated SIU over time, provisional and final shown distinctly. A falling line is
 normal and expected — one SIU always buys the same work, so a falling line means inference got

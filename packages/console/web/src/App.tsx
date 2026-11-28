@@ -8,11 +8,13 @@ import { QuotedVsPaidPanel } from "./panels/QuotedVsPaidPanel.js";
 import { HealthPanel } from "./panels/HealthPanel.js";
 import { ChatAnalyticsPanel } from "./panels/ChatAnalyticsPanel.js";
 import { ArcDemoPanel } from "./panels/ArcDemoPanel.js";
+import { PaymentsPanel } from "./panels/PaymentsPanel.js";
 
 const TABS = [
   { id: "series", label: "Series" },
   { id: "prints", label: "Prints" },
   { id: "models", label: "Models" },
+  { id: "payments", label: "Payments" },
   { id: "activity", label: "Agent activity" },
   { id: "quoted-vs-paid", label: "Quoted vs paid" },
   { id: "health", label: "Health" },
@@ -59,6 +61,7 @@ export function App(): React.JSX.Element {
       {tab === "series" && <SeriesPanel />}
       {tab === "prints" && <PrintsPanel config={config} />}
       {tab === "models" && <ModelsPanel />}
+      {tab === "payments" && <PaymentsPanel />}
       {tab === "activity" && <ActivityPanel config={config} />}
       {tab === "quoted-vs-paid" && <QuotedVsPaidPanel config={config} />}
       {tab === "health" && <HealthPanel config={config} />}
