@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { AnchorSkipped, FallbackAttestationClient, SkippingAttestationClient, type AttestationClient } from "./attestation.js";
@@ -260,5 +261,32 @@ describe("mainnetReadTargets", () => {
     expect(targets).toEqual([]);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/base-mainnet/);
+  });
+});
+
+describe("the committed mainnet deployment records", () => {
+  // The real files in data/deployments, not fixtures: whatever is committed there must be something the planner and the daily check accept.
+  const committed = fileURLToPath(new URL("../../../../data/deployments", import.meta.url));
+  const ADDRESS = "0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A";
+
+  it("give the V2 contract on Base and on Arc, each on the chain it is filed under", () => {
+    const { targets, problems } = mainnetReadTargets({}, committed);
+    expect(problems).toEqual([]);
+    expect(targets.map((t) => [t.chainName, t.contractAddress])).toEqual([
+      ["base-mainnet", ADDRESS],
+      ["arc-mainnet", ADDRESS],
+    ]);
+  });
+
+  it("name the publisher and the admin the contract was deployed with", () => {
+    for (const chain of ["base-mainnet", "arc-mainnet"]) {
+      const record = JSON.parse(readFileSync(join(committed, `${chain}.json`), "utf-8"));
+      const v2 = record.contracts.TouchstoneAttestationV2;
+      expect(v2.constructorArgs).toEqual({
+        publisher_: "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a",
+        admin_: "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472",
+      });
+      expect(v2.deploymentTx).toMatch(/^0x[0-9a-f]{64}$/);
+    }
   });
 });

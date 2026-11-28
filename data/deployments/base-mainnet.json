@@ -1,0 +1,71 @@
+{
+  "network": {
+    "name": "Base",
+    "chainId": 8453,
+    "rpcUrl": "https://mainnet.base.org",
+    "explorer": "https://basescan.org"
+  },
+  "source": {
+    "gitCommit": "a78b7d389b2cb5d32025712d41b2bb3672b62ab9",
+    "gitCommitShort": "a78b7d3",
+    "treeCleanAtDeploy": true,
+    "path": "packages/contracts",
+    "script": "script/DeployAttestationV2.s.sol:DeployAttestationV2"
+  },
+  "compiler": {
+    "solc": "0.8.24+commit.e11b9ed9",
+    "evmVersion": "shanghai",
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "bytecodeHash": "none",
+    "evmVersionRationale": "PUSH0 is universally available but Cancun opcodes are not; shanghai is the portable floor that keeps Arc a future deployment target rather than a rewrite."
+  },
+  "deployedAt": {
+    "unix": 1795882538,
+    "iso": "2026-11-28T16:15:38Z"
+  },
+  "deployer": "0xf1c6F71F7AB35a8BeDBe0e38c389e56C58DFaa04",
+  "contracts": {
+    "TouchstoneAttestationV2": {
+      "address": "0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A",
+      "deploymentTx": "0xef6ce5a902712fde5662913a71cf503a2a0d2c975a381edc220174f682a0e3bd",
+      "blockNumber": 63460813,
+      "gasUsed": 578344,
+      "constructorArgs": {
+        "publisher_": "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a",
+        "admin_": "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472"
+      },
+      "constructorArgOrder": [
+        "publisher_",
+        "admin_"
+      ],
+      "deployer": "0xf1c6F71F7AB35a8BeDBe0e38c389e56C58DFaa04",
+      "domainSeparator": "0xcf4d4157df0ae64b34529ddcca3c7a8f26e0f085a22ff2e2b316b81c57af2e1c",
+      "explorerUrl": "https://basescan.org/address/0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A",
+      "verified": {
+        "explorer": "Sourcify",
+        "status": "Pass - Verified (full match: creation and runtime)",
+        "url": "https://repo.sourcify.dev/contracts/full_match/8453/0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A/",
+        "note": "Source verification submitted to Basescan as well on 2026-11-28; its queue had not completed when this was written. Blockscout's API could not be reached from the deploying machine (a browser challenge)."
+      },
+      "cost": {
+        "executionFeeEth": "0.000003470064",
+        "relayerBalanceBeforeEth": "0.0005",
+        "relayerBalanceAfterEth": "0.000496522695368217"
+      },
+      "notes": "Phase 2 of mainnet anchoring (docs/anchoring-mainnet.md), 2026-11-28, after the owner's go. Deployed with script/DeployAttestationV2.s.sol by the relayer key; the deployer has no rights over the contract. The publisher is the print-signing key (the address whose key signs prints), by the owner's decision of 2026-11-28. The admin can only call rotatePublisher and is fixed for the life of the contract. The same address on Base and on Arc is a consequence of the same deployer and nonce (0) on both chains; the domain separator below differs by chain id, so each print needs its own signature on each chain. Does not replace TouchstoneAttestation (the first contract), which stays where it is deployed."
+    }
+  },
+  "checksAfterDeploy": {
+    "description": "Read from the chain after the deployment, independently of forge's own report.",
+    "results": [
+      "code present (2290 bytes)",
+      "publisher() equals the print-signing key's address",
+      "admin() equals the admin address",
+      "printAttestationDomainSeparator() equals the value computed independently from the chain id and the address",
+      "receipt status success"
+    ]
+  }
+}
