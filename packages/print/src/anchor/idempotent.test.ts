@@ -211,3 +211,18 @@ describe("readPostedAtWithRetry", () => {
     expect(await readPostedAtWithRetry(chain, HASH, FAST)).toBe(0n);
   });
 });
+
+describe("anchorIdempotently passes the print context to the send", () => {
+  it("gives sendPostPrint the date and methodology version", async () => {
+    const sent: unknown[] = [];
+    let posted = 0n;
+    const chain = {
+      readPostedAt: async () => posted,
+      sendPostPrint: async (_h: string, _v: string, context?: unknown) => ((posted = 1_800_000_000n), sent.push(context), "0xtx"),
+    };
+    const context = { printDate: "2026-11-28", methodologyVersion: "v0-draft" };
+    const result = await anchorIdempotently(chain, "base-mainnet", "0xhash", "SIU-2026a", FAST, context);
+    expect(result.status).toBe("anchored");
+    expect(sent).toEqual([context]);
+  });
+});
