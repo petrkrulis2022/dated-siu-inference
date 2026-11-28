@@ -201,7 +201,7 @@ describe("selectPrintFiles", () => {
 describe("readersFor", () => {
   it("answers from the first endpoint that works, and moves on from one that throws", async () => {
     const calls: string[] = [];
-    const read = async (url: string, _address: string, _hash: string): Promise<bigint> => {
+    const read = async (url: string): Promise<bigint> => {
       calls.push(url);
       if (url === "https://a.example/k") throw new Error("down");
       return 5n;
