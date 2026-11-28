@@ -10,6 +10,20 @@ buying inference against a versioned task basket, not by surveying list prices.
 2. **The escrow contract is non-custodial.** Funds move only to the pre-agreed seller, back to
    the buyer, or to the fee treasury — no admin path to user money exists in any code path.
 
+## Licence
+
+The **code** in this repository is released under the MIT licence (see [`LICENSE`](./LICENSE)),
+© 2026 Touchstone Assay. That covers the packages, the scripts and the contracts, which carry the
+same licence in their `SPDX-License-Identifier` headers. `marketing/` keeps its own `LICENSE`: it is
+built on a template whose MIT licence names the template's author.
+
+**The published prints** (`data/prints/`, and the other data files under `data/`) are not part of
+the Software the MIT licence covers. They are published so that anyone can read, verify and cite
+them, and every other right in them is reserved.
+
+**Names and logos.** "Touchstone Assay", "Dated SIU" and the logos are not licensed for use as
+trademarks.
+
 ## Setting up a checkout
 
 After cloning, and after every `git worktree add` (a worktree does not inherit submodules):
