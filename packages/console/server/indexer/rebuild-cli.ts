@@ -21,6 +21,7 @@ async function main(): Promise<void> {
     {
       rpcUrl: config.rpcUrl,
       archiveRpcUrl: config.archiveRpcUrl,
+      explorerApiUrl: config.explorerBaseUrl,
       escrowAddress: config.escrowAddress,
       escrowDeployBlock: config.escrowDeployBlock,
       attestationAddress: config.attestationAddress,

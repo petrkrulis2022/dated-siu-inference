@@ -23,7 +23,7 @@ export interface ConsoleConfig {
   rpcUrl: string;
   /** For the indexer's own historical eth_getLogs/getBlock reads — see IndexerConfig's own doc
    * comment (server/indexer/index.ts) for why the public rpcUrl above is not a substitute. */
-  archiveRpcUrl: string;
+  archiveRpcUrl?: string;
   explorerBaseUrl: string;
   escrowAddress: string;
   escrowDeployBlock: bigint;
@@ -50,13 +50,14 @@ export function loadConfig(): ConsoleConfig {
   const chainName = process.env.TOUCHSTONE_CHAIN_NAME ?? "base-sepolia";
   const rpcEnvVar = `${chainName.toUpperCase().replaceAll("-", "_")}_RPC_URL`;
   const rpcUrl = requireEnv(rpcEnvVar);
-  // Required, not optional-with-a-public-fallback: this indexer always scans from a fixed
-  // historical deployment block, so it always needs real archive access — a silent fallback to
-  // the public endpoint would just reproduce 2026-09-27's own incident the next time the public
-  // node's pruning horizon advances past that block. See docs/methodology.md's own disclosure
-  // of this requirement for why an independent verifier needs the same thing.
+  // The indexer reads events from the chain's explorer (explorerBaseUrl, below), so no archive node
+  // is needed any more. The old requirement was found live on 2026-09-27: the public endpoint prunes
+  // history before the deployment block. The explorer keeps it, and was added on 2026-11-28 after the
+  // block-range scan proved too slow to ever finish (see server/indexer/blockscout.ts).
   const archiveRpcEnvVar = `TOUCHSTONE_${chainName.toUpperCase().replaceAll("-", "_")}_ARCHIVE_RPC`;
-  const archiveRpcUrl = requireEnv(archiveRpcEnvVar);
+  // Only needed for the old block-range scan: the indexer reads from the explorer (explorerBaseUrl)
+  // whenever it has one, which is every deployment record. See server/indexer/blockscout.ts.
+  const archiveRpcUrl = process.env[archiveRpcEnvVar] || undefined;
 
   const deployment = loadDeployment(chainName);
   const escrowBlock = (deployment.contracts.TouchstoneEscrow as { blockNumber?: number })

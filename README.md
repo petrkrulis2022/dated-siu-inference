@@ -143,13 +143,17 @@ of read are affected very differently:
 - **Current on-chain state is unaffected.** `verifyPrintOnChain` above (`postedAt(bodyHash)`,
   `publisher()`) reads `TouchstoneAttestation`'s own current storage, not historical logs — it
   works regardless of how old the anchored print is, and always will, on any node.
-- **A historical event-log scan needs a real archive endpoint.** The console's own event indexer
-  (`packages/console`) always scans from each contract's fixed deployment block, so it always
-  needs one — set `TOUCHSTONE_<CHAIN>_ARCHIVE_RPC` (e.g. `TOUCHSTONE_BASE_SEPOLIA_ARCHIVE_RPC`)
-  to a real archive-capable RPC URL (we use [Alchemy](https://www.alchemy.com/); its Base Sepolia
+- **A historical event-log scan over RPC needs a real archive endpoint.** Set
+  `TOUCHSTONE_<CHAIN>_ARCHIVE_RPC` (e.g. `TOUCHSTONE_BASE_SEPOLIA_ARCHIVE_RPC`) to a real
+  archive-capable RPC URL for it (we used [Alchemy](https://www.alchemy.com/); its Base Sepolia
   endpoints serve full history on every tier — Infura is an equally standard alternative). The
   public endpoint is kept for current-state reads (`feeBps`/`treasury`/current block number)
-  only.
+  only. **The console no longer scans over RPC.** Since 2026-11-28 its event indexer
+  (`packages/console`) reads each contract's events, with their block times, from the chain's
+  Blockscout explorer (`server/indexer/blockscout.ts`): a cold start takes about 3 seconds, where
+  the RPC scan, at the 10 blocks per request Alchemy's free tier allows, would need about 1.8
+  million requests, and so never finished within a Cloudflare Pages build. It needs no archive
+  RPC. The block-range scan stays in the code as the fallback when no explorer is configured.
 - **`verify_receipt`'s own transaction-receipt lookup was checked, not assumed, against this same
   pruning event: it still succeeds for a real settlement from August 2026** — `getTransactionReceipt`
   by hash appears to survive on this provider's public endpoint longer than open-ended block/log
