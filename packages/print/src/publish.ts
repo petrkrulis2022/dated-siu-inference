@@ -347,7 +347,9 @@ export async function publishPrint(printsDir: string, input: PublishInput): Prom
   const signed = signPrintBody(bodyWithDisclosures, input.privateKeyHex);
 
   const client = input.attestationClient ?? new StubAttestationClient();
-  const anchor = await client.postPrint(printBodyHashHex(signed), signed.version);
+  // The date and methodology version are what a V2 chain's attestation binds besides the hash; a V1 client ignores them.
+  const context = { printDate: signed.date, methodologyVersion: signed.methodology_version };
+  const anchor = await client.postPrint(printBodyHashHex(signed), signed.version, context);
 
   // A failed anchor is not a lesser publish, it's an unverifiable one — and once written,
   // the append-only guard on writePrint makes that permanent for this print_id. A human
@@ -364,7 +366,7 @@ export async function publishPrint(printsDir: string, input: PublishInput): Prom
   // The required chain has landed, so the print is publishable whatever happens next. Each further chain is tried in turn and its outcome recorded, never thrown.
   const hash = printBodyHashHex(signed);
   const additional: AdditionalAnchor[] = [];
-  for (const secondary of input.secondaryAttestations ?? []) additional.push(await anchorBestEffort(secondary, hash, signed.version));
+  for (const secondary of input.secondaryAttestations ?? []) additional.push(await anchorBestEffort(secondary, hash, signed.version, context));
   const print: Print = { ...signed, anchor: additional.length > 0 ? { ...anchor, additional_anchors: additional } : anchor };
 
   // signPrintBody already validated `signed`; anchor is new since, so validate the final

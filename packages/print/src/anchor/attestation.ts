@@ -26,8 +26,17 @@ export interface AnchorResult {
   notes?: string;
 }
 
+/**
+ * What a print says about itself that a chain's contract may bind into its attestation: TouchstoneAttestationV2's EIP-712 signature covers the
+ * print's date and methodology version as well as its hash. A V1 client has no use for it and ignores it.
+ */
+export interface PrintContext {
+  printDate: string;
+  methodologyVersion: string;
+}
+
 export interface AttestationClient {
-  postPrint(bodyHash: string, version: string): Promise<AnchorResult>;
+  postPrint(bodyHash: string, version: string, context?: PrintContext): Promise<AnchorResult>;
 }
 
 /**
@@ -38,7 +47,7 @@ export interface AttestationChain {
   /** Unix seconds the hash was anchored at, or 0 if it never was. */
   readPostedAt(bodyHash: string): Promise<bigint>;
   /** Submits postPrint and resolves once mined, returning the transaction hash. */
-  sendPostPrint(bodyHash: string, version: string): Promise<string>;
+  sendPostPrint(bodyHash: string, version: string, context?: PrintContext): Promise<string>;
 }
 
 /** Thrown by an AttestationChain when the contract rejected the send with AlreadyPosted(). */
@@ -100,6 +109,7 @@ export async function anchorIdempotently(
   bodyHash: string,
   version: string,
   retry: ReadRetryOptions = {},
+  context?: PrintContext,
 ): Promise<AnchorResult> {
   const existing = await chain.readPostedAt(bodyHash);
   if (existing > 0n) {
@@ -115,7 +125,7 @@ export async function anchorIdempotently(
 
   let txHash: string;
   try {
-    txHash = await chain.sendPostPrint(bodyHash, version);
+    txHash = await chain.sendPostPrint(bodyHash, version, context);
   } catch (err) {
     // The contract's state is the source of truth, not the transaction's outcome. Whatever went
     // wrong with the send, if the hash is anchored now then the print is anchored and the run
@@ -239,9 +249,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  * Anchors on a further chain without ever throwing: whatever happens is recorded as the anchor's status and the caller goes on. The print must publish on its
  * required chain; this chain adds to it and is allowed to be down, unfunded or slow. The reason is recorded in the print, URL-free, so a reader sees why.
  */
-export async function anchorBestEffort(secondary: SecondaryAttestation, bodyHash: string, version: string): Promise<AdditionalAnchor> {
+export async function anchorBestEffort(secondary: SecondaryAttestation, bodyHash: string, version: string, context?: PrintContext): Promise<AdditionalAnchor> {
   try {
-    const result = await withTimeout(secondary.client.postPrint(bodyHash, version), secondary.timeoutMs ?? DEFAULT_SECONDARY_TIMEOUT_MS);
+    const result = await withTimeout(secondary.client.postPrint(bodyHash, version, context), secondary.timeoutMs ?? DEFAULT_SECONDARY_TIMEOUT_MS);
     if (result.status === "stub") return { chain: secondary.chainName, status: "skipped", notes: "no chain call was made" };
     return {
       chain: secondary.chainName,
@@ -265,11 +275,11 @@ export class FallbackAttestationClient implements AttestationClient {
     if (clients.length === 0) throw new Error("FallbackAttestationClient needs at least one client");
   }
 
-  async postPrint(bodyHash: string, version: string): Promise<AnchorResult> {
+  async postPrint(bodyHash: string, version: string, context?: PrintContext): Promise<AnchorResult> {
     let last: unknown;
     for (const client of this.clients) {
       try {
-        return await client.postPrint(bodyHash, version);
+        return await client.postPrint(bodyHash, version, context);
       } catch (err) {
         if (err instanceof AnchorSkipped) throw err;
         last = err;

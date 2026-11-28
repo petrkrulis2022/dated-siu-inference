@@ -96,6 +96,18 @@ jobs:
           # _2 is the failover provider.
           ARC_TESTNET_RPC_URL: ${{ secrets.ARC_TESTNET_RPC_URL }}
           ARC_TESTNET_RPC_URL_2: ${{ secrets.ARC_TESTNET_RPC_URL_2 }}
+          # Base and Arc mainnet anchoring (packages/print/src/anchor/mainnet.ts), best-effort like the Arc
+          # Testnet anchor above. It stays "off" here until a separate, deliberate change sets it to
+          # "best-effort"; deploying the contracts does not start it. The publisher key signs the print's
+          # attestation, the relayer key only pays gas; the two must differ. The RPC secrets are optional:
+          # without them a public endpoint is used.
+          TOUCHSTONE_MAINNET_ANCHORING: "off"
+          TOUCHSTONE_MAINNET_PUBLISHER_KEY: ${{ secrets.TOUCHSTONE_MAINNET_PUBLISHER_KEY }}
+          TOUCHSTONE_MAINNET_RELAYER_KEY: ${{ secrets.TOUCHSTONE_MAINNET_RELAYER_KEY }}
+          BASE_MAINNET_RPC_URL: ${{ secrets.BASE_MAINNET_RPC_URL }}
+          BASE_MAINNET_RPC_URL_2: ${{ secrets.BASE_MAINNET_RPC_URL_2 }}
+          ARC_MAINNET_RPC_URL: ${{ secrets.ARC_MAINNET_RPC_URL }}
+          ARC_MAINNET_RPC_URL_2: ${{ secrets.ARC_MAINNET_RPC_URL_2 }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           # Frontier adapters (packages/harness/src/adapters/{anthropic,openai,google}.ts) —
           # wired through now so this workflow needs no further change once the registry
@@ -190,6 +202,36 @@ jobs:
 
           Automated daily run. Cadence and cut-off: docs/methodology.md, Index governance."
           git push origin main
+
+      # The independent cross-chain check: does each chain's contract actually hold each recent print's hash
+      # (read from the chain, not from the print)? Reports the mainnet clean streak the "required" proposal is
+      # judged on. It never fails the run: a print that claims an anchor the chain lacks is a warning and a
+      # summary entry; a mainnet anchor nobody claimed only ends the streak. (packages/print/src/cli/verify-anchors.ts)
+      - name: Cross-chain anchor check
+        if: always() && steps.publish.outputs.status == 'published'
+        continue-on-error: true
+        env:
+          BASE_SEPOLIA_RPC_URL: ${{ secrets.BASE_SEPOLIA_RPC_URL }}
+          ARC_TESTNET_RPC_URL: ${{ secrets.ARC_TESTNET_RPC_URL }}
+          ARC_TESTNET_RPC_URL_2: ${{ secrets.ARC_TESTNET_RPC_URL_2 }}
+          BASE_MAINNET_RPC_URL: ${{ secrets.BASE_MAINNET_RPC_URL }}
+          BASE_MAINNET_RPC_URL_2: ${{ secrets.BASE_MAINNET_RPC_URL_2 }}
+          ARC_MAINNET_RPC_URL: ${{ secrets.ARC_MAINNET_RPC_URL }}
+          ARC_MAINNET_RPC_URL_2: ${{ secrets.ARC_MAINNET_RPC_URL_2 }}
+        run: |
+          set +e
+          pnpm --filter @touchstone/print run verify-anchors -- --days 30 > anchor-check.log 2>&1
+          status=$?
+          {
+            echo "## Cross-chain anchor check"
+            echo '```'
+            cat anchor-check.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -q "^ANCHOR_CHECK_PROBLEM " anchor-check.log; then
+            echo "::warning title=Anchor check::A print claims an anchor the chain does not have, or a deployment record is unusable. See the job summary."
+          fi
+          exit $status
 
       # continue-on-error stays, so a Twitter/X failure cannot stop the steps after this one (the
       # billing-exhaustion check, the job summary) from running, and cannot make the run look like
@@ -370,11 +412,11 @@ jobs:
               echo "**Aborted — nothing was committed.** Check the failed step above for which guard fired (already-published no-op excepted, every other early exit is a real failure: insufficient publisher balance, no RPC configured, price fetch failure, below the minimum qualifying-set size, over the spend ceiling, or a failed anchor)."
             fi
             echo ""
-            # A further-chain (Arc Testnet) anchor that did not land never fails the run, so say so here where it is seen.
-            if [ -f publish.log ] && grep -qE "^(ARC_ANCHOR_SKIPPED|ADDITIONAL_ANCHOR_PROBLEM) " publish.log; then
-              echo "**Arc Testnet anchor did not land** (best-effort; the print and its Base Sepolia anchor are unaffected):"
+            # A further-chain (Arc Testnet, Base or Arc mainnet) anchor that did not land never fails the run, so say so here where it is seen.
+            if [ -f publish.log ] && grep -qE "^(ARC_ANCHOR_SKIPPED|MAINNET_ANCHOR_SKIPPED|ADDITIONAL_ANCHOR_PROBLEM) " publish.log; then
+              echo "**A further-chain anchor did not land** (best-effort; the print and its Base Sepolia anchor are unaffected):"
               echo '```'
-              grep -E "^(ARC_ANCHOR_SKIPPED|ADDITIONAL_ANCHOR_PROBLEM) " publish.log
+              grep -E "^(ARC_ANCHOR_SKIPPED|MAINNET_ANCHOR_SKIPPED|ADDITIONAL_ANCHOR_PROBLEM) " publish.log
               echo '```'
               echo ""
             fi

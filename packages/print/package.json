@@ -16,6 +16,7 @@
     "publish-print": "pnpm run build && node dist/cli/publish.js",
     "publish-unattended": "pnpm run build && node dist/cli/publish-unattended.js",
     "verify-onchain": "pnpm run build && node dist/cli/verify-onchain.js",
+    "verify-anchors": "pnpm run build && node dist/cli/verify-anchors.js",
     "reconcile": "pnpm run build && node dist/cli/reconcile.js",
     "tweet": "pnpm run build && node dist/cli/tweet.js"
   },

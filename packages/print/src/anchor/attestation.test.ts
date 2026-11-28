@@ -123,3 +123,22 @@ describe("FallbackAttestationClient", () => {
     expect(() => new FallbackAttestationClient([])).toThrow(/at least one/);
   });
 });
+
+describe("the print's date and methodology version travel with the anchor request", () => {
+  const CONTEXT = { printDate: "2026-11-28", methodologyVersion: "v0-draft" };
+
+  it("anchorBestEffort hands them to the client", async () => {
+    const seen: unknown[] = [];
+    const client: AttestationClient = { postPrint: async (_h, _v, context) => (seen.push(context), { chain: "x", status: "anchored" }) };
+    await anchorBestEffort({ chainName: "base-mainnet", client }, "0xhash", "SIU-2026a", CONTEXT);
+    expect(seen).toEqual([CONTEXT]);
+  });
+
+  it("FallbackAttestationClient hands them to every client it tries", async () => {
+    const seen: unknown[] = [];
+    const failing: AttestationClient = { postPrint: async (_h, _v, context) => (seen.push(context), Promise.reject(new Error("provider down"))) };
+    const working: AttestationClient = { postPrint: async (_h, _v, context) => (seen.push(context), { chain: "x", status: "anchored" }) };
+    await new FallbackAttestationClient([failing, working]).postPrint("0xhash", "SIU-2026a", CONTEXT);
+    expect(seen).toEqual([CONTEXT, CONTEXT]);
+  });
+});

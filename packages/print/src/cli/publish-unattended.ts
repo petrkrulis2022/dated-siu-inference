@@ -25,6 +25,7 @@ import { batchDiscountVariant, cachePolicyVariant } from "../compute/sensitivity
 import { loadPublisherKeyFromEnv } from "../sign/sign.js";
 import { OnChainAttestationClient } from "../anchor/on-chain.js";
 import { FallbackAttestationClient, SkippingAttestationClient, type SecondaryAttestation } from "../anchor/attestation.js";
+import { buildMainnetSecondaries, describeMainnetPlans, planMainnetAnchors } from "../anchor/mainnet.js";
 import { D } from "../decimal.js";
 import {
   computeConstituentChanges,
@@ -227,6 +228,13 @@ if (arcRpcUrls.length === 0) {
     secondaryAttestations = [{ chainName: ARC_CHAIN_NAME, client: new FallbackAttestationClient(arcClients) }];
   }
 }
+
+// Mainnet anchors (Base, Arc): TouchstoneAttestationV2, signed by the publisher key and posted by a separate funded relayer. Off unless TOUCHSTONE_MAINNET_ANCHORING is
+// "best-effort"; a chain with no deployment record is skipped silently, and a chain that is deployed but cannot anchor is recorded as skipped with the reason. Like Arc
+// Testnet, a mainnet anchor that does not land never stops the print. An unknown mode throws here, before anything is spent.
+const mainnetPlans = planMainnetAnchors(process.env, join(repoRoot(), "data/deployments"));
+for (const line of describeMainnetPlans(mainnetPlans)) console.log(line);
+secondaryAttestations = [...secondaryAttestations, ...buildMainnetSecondaries(mainnetPlans)];
 
 /** One line per further anchor, and a greppable line for any that did not land, so a workflow step can raise it. Never throws. */
 function logAdditionalAnchors(label: string, print: Pick<Print, "print_id" | "anchor">): void {
