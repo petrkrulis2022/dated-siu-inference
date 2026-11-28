@@ -28,6 +28,27 @@ describe("WALLET_LABELS", () => {
     expect(seen.has(TREASURY.toLowerCase())).toBe(true);
   });
 
+  it("lists the wallets that anchor prints on mainnet, so none of them can be mistaken for a buyer", () => {
+    const anchoring = {
+      "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a": /publisher/i,
+      "0x4806FaC1AEECb4Ff14330104bC27Af2d0a364bC1": /spare.*publisher|publisher.*spare/i,
+      "0xf1c6F71F7AB35a8BeDBe0e38c389e56C58DFaa04": /relayer/i,
+      "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472": /admin/i,
+    };
+    for (const [address, note] of Object.entries(anchoring)) {
+      const wallet = WALLET_LABELS.find((w) => w.address.toLowerCase() === address.toLowerCase());
+      expect(wallet, address).toBeDefined();
+      expect(wallet!.label).toBe("internal");
+      expect(wallet!.note).toMatch(note);
+      expect(labelForPayer(address)).toBe("internal");
+    }
+  });
+
+  it("says nothing about how the admin wallet is held: this list is public", () => {
+    const admin = WALLET_LABELS.find((w) => w.address === "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472");
+    expect(admin?.note ?? "").not.toMatch(/recovery|phrase|seed|metamask|same/i);
+  });
+
   it("leaves out Foundry's public test account: anyone holds its key, so it is not Touchstone's", () => {
     expect(labelForPayer(FOUNDRY_DEFAULT)).toBe("organic");
   });
