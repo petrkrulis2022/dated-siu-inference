@@ -75,8 +75,8 @@ in `anchor.additional_anchors` (outside the signed body, like the Arc Testnet an
 
 ### The switch
 
-`TOUCHSTONE_MAINNET_ANCHORING` in the publish workflow is `"off"`. Setting it to `"best-effort"` is a
-separate, deliberate change; adding the deployment records does not start anything. `"required"` (a
+`TOUCHSTONE_MAINNET_ANCHORING` in the publish workflow is `"best-effort"` (it was `"off"` until the
+contracts were deployed; adding deployment records alone starts nothing). `"required"` (a
 failed mainnet anchor fails the run) does not exist and is refused by the code: it is to be proposed
 only after the clean streak below has reached 14. Any other value stops the run before anything is
 spent. There is no backfill: earlier prints stay anchored where they are.
@@ -143,16 +143,17 @@ code). It was also submitted to Basescan, whose queue had not completed when thi
 Blockscout nor Arc's explorer could be reached from the deploying machine (a browser challenge), so
 verification on those is still to do by hand.
 
-Deploying cost the relayer about 0.0000035 ETH on Base and 0.0149 USDC on Arc. Nothing has been
-anchored on either contract: the switch is still off.
+Deploying cost the relayer about 0.0000035 ETH on Base and 0.0149 USDC on Arc.
 
 ## Phases
 
 1. **Code only.** Done (PR #12): the client, the planner, the workflow wiring with the switch off, the
    daily check, and a rehearsal on the testnet contracts.
 2. **Deploy.** Done, see above.
-3. **Best-effort in the daily run:** set the switch. After 14 consecutive clean days, propose
-   `required`. Needs its own go.
+3. **Best-effort in the daily run.** Switched on 2026-11-28: `TOUCHSTONE_MAINNET_ANCHORING` is
+   `"best-effort"` in the publish workflow, so the first mainnet anchors are made by the run of
+   2026-11-29 (the 2026-11-28 prints were published before this and are not backfilled). After 14
+   consecutive clean days on the cross-chain check, propose `required`.
 
 Not covered here: verification surfaces for the new chains and the second contract's event (the site's
 verify recipe and `verify-print.mjs`, the print page); the corrections publisher
