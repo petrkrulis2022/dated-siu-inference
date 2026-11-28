@@ -91,6 +91,23 @@ export const TOUCHSTONE_ATTESTATION_V2_ABI = [
       { name: "newPublisher", type: "address", indexed: true },
     ],
   },
+  // The contract's custom errors, so a revert is reported by name (v2-abi.test.ts pins these to the Solidity source).
+  { type: "error", name: "PublisherZero", inputs: [] },
+  { type: "error", name: "AdminZero", inputs: [] },
+  { type: "error", name: "NotAdmin", inputs: [] },
+  { type: "error", name: "BodyHashZero", inputs: [] },
+  { type: "error", name: "VersionEmpty", inputs: [] },
+  { type: "error", name: "PrintDateEmpty", inputs: [] },
+  { type: "error", name: "MethodologyVersionEmpty", inputs: [] },
+  { type: "error", name: "AlreadyPosted", inputs: [] },
+  {
+    type: "error",
+    name: "InvalidPublisherSignature",
+    inputs: [
+      { name: "recovered", type: "address" },
+      { name: "expected", type: "address" },
+    ],
+  },
 ] as const;
 
 export interface PrintAttestationInput {
