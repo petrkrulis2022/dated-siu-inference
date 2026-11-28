@@ -215,3 +215,23 @@ export function buildMainnetSecondaries(
   }
   return out;
 }
+
+/**
+ * The log lines for the plans: one per chain, and a greppable `MAINNET_ANCHOR_SKIPPED {json}` for a
+ * misconfigured one, which the publish workflow's summary step picks up. Endpoint URLs and keys are
+ * never included.
+ */
+export function describeMainnetPlans(plans: readonly MainnetPlan[]): string[] {
+  if (plans.length === 0) return [`Mainnet anchoring: off (${MAINNET_ANCHORING_ENV} is not "best-effort").`];
+  const lines: string[] = [];
+  for (const plan of plans) {
+    if (plan.status === "not-deployed") {
+      lines.push(`Mainnet anchoring: ${plan.chainName} is not deployed yet; nothing is recorded for it.`);
+    } else if (plan.status === "misconfigured") {
+      lines.push(`MAINNET_ANCHOR_SKIPPED ${JSON.stringify({ chain: plan.chainName, reason: plan.reason })}`);
+    } else {
+      lines.push(`Mainnet anchoring: ${plan.chainName} ready, contract ${plan.options.contractAddress}, ${plan.rpcUrls.length} endpoint(s).`);
+    }
+  }
+  return lines;
+}

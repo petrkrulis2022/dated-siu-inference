@@ -8,6 +8,7 @@ import {
   MAINNET_TARGETS,
   anchoringMode,
   buildMainnetSecondaries,
+  describeMainnetPlans,
   planMainnetAnchors,
   type MainnetPlan,
 } from "./mainnet.js";
@@ -201,5 +202,35 @@ describe("buildMainnetSecondaries", () => {
     let relayer: string | undefined;
     buildMainnetSecondaries(planMainnetAnchors(baseEnv(), dir), (o) => ((relayer = privateKeyToAccount(o.relayerKey).address), fake().client));
     expect(relayer).toBe(privateKeyToAccount(relayerKey).address);
+  });
+});
+
+describe("describeMainnetPlans", () => {
+  it("says the mode is off when there are no plans", () => {
+    expect(describeMainnetPlans([])).toEqual([expect.stringMatching(/off.*TOUCHSTONE_MAINNET_ANCHORING/)]);
+  });
+
+  it("gives one line per chain and a greppable problem line only for a misconfigured one", () => {
+    deploy("base-mainnet", record(8453, BASE_CONTRACT));
+    const lines = describeMainnetPlans(planMainnetAnchors(baseEnv({ TOUCHSTONE_MAINNET_RELAYER_KEY: undefined }), dir));
+    expect(lines).toHaveLength(2);
+    const problem = lines.filter((l) => l.startsWith("MAINNET_ANCHOR_SKIPPED "));
+    expect(problem).toHaveLength(1);
+    expect(JSON.parse(problem[0]!.slice("MAINNET_ANCHOR_SKIPPED ".length))).toMatchObject({ chain: "base-mainnet", reason: expect.stringContaining("TOUCHSTONE_MAINNET_RELAYER_KEY") });
+    expect(lines.find((l) => l.includes("arc-mainnet"))).toMatch(/not deployed/);
+  });
+
+  it("names the contract and how many endpoints a ready chain has, and never an endpoint URL or a key", () => {
+    deployBoth();
+    const lines = describeMainnetPlans(planMainnetAnchors(baseEnv({ BASE_MAINNET_RPC_URL: "https://secret.example/abc123" }), dir));
+    const base = lines.find((l) => l.includes("base-mainnet"))!;
+    expect(base).toContain(BASE_CONTRACT);
+    expect(base).toMatch(/2 endpoint/);
+    for (const l of lines) {
+      expect(l).not.toContain("abc123");
+      expect(l).not.toContain(relayerKey);
+      expect(l).not.toContain(publisherKey);
+    }
+    expect(lines.some((l) => l.startsWith("MAINNET_ANCHOR_SKIPPED "))).toBe(false);
   });
 });
