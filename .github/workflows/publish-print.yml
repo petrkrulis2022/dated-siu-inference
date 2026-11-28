@@ -203,6 +203,36 @@ jobs:
           Automated daily run. Cadence and cut-off: docs/methodology.md, Index governance."
           git push origin main
 
+      # The independent cross-chain check: does each chain's contract actually hold each recent print's hash
+      # (read from the chain, not from the print)? Reports the mainnet clean streak the "required" proposal is
+      # judged on. It never fails the run: a print that claims an anchor the chain lacks is a warning and a
+      # summary entry; a mainnet anchor nobody claimed only ends the streak. (packages/print/src/cli/verify-anchors.ts)
+      - name: Cross-chain anchor check
+        if: always() && steps.publish.outputs.status == 'published'
+        continue-on-error: true
+        env:
+          BASE_SEPOLIA_RPC_URL: ${{ secrets.BASE_SEPOLIA_RPC_URL }}
+          ARC_TESTNET_RPC_URL: ${{ secrets.ARC_TESTNET_RPC_URL }}
+          ARC_TESTNET_RPC_URL_2: ${{ secrets.ARC_TESTNET_RPC_URL_2 }}
+          BASE_MAINNET_RPC_URL: ${{ secrets.BASE_MAINNET_RPC_URL }}
+          BASE_MAINNET_RPC_URL_2: ${{ secrets.BASE_MAINNET_RPC_URL_2 }}
+          ARC_MAINNET_RPC_URL: ${{ secrets.ARC_MAINNET_RPC_URL }}
+          ARC_MAINNET_RPC_URL_2: ${{ secrets.ARC_MAINNET_RPC_URL_2 }}
+        run: |
+          set +e
+          pnpm --filter @touchstone/print run verify-anchors -- --days 30 > anchor-check.log 2>&1
+          status=$?
+          {
+            echo "## Cross-chain anchor check"
+            echo '```'
+            cat anchor-check.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -q "^ANCHOR_CHECK_PROBLEM " anchor-check.log; then
+            echo "::warning title=Anchor check::A print claims an anchor the chain does not have, or a deployment record is unusable. See the job summary."
+          fi
+          exit $status
+
       # continue-on-error stays, so a Twitter/X failure cannot stop the steps after this one (the
       # billing-exhaustion check, the job summary) from running, and cannot make the run look like
       # the PRINT failed: it is already signed, anchored and pushed by here. But continue-on-error

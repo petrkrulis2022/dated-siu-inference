@@ -166,6 +166,14 @@ describe("formatAnchorReport", () => {
     const none = formatAnchorReport({ days: [], streak: cleanStreak([]), rows: [], requiredChains: [] });
     expect(none.join("\n")).toMatch(/not applicable/i);
   });
+
+  it("does not call days 'clean' when nothing was required of them", () => {
+    const testnetRows = [row("a", "2026-11-28", "arc-testnet", "anchored")];
+    const vacuous = summariseDays(testnetRows, []);
+    const out = formatAnchorReport({ days: vacuous, streak: cleanStreak(vacuous), rows: testnetRows, requiredChains: [] });
+    expect(out).toHaveLength(1);
+    expect(out.join("\n")).not.toContain("2026-11-28");
+  });
 });
 
 describe("selectPrintFiles", () => {

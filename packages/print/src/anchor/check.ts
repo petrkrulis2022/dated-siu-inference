@@ -129,7 +129,8 @@ export function formatAnchorReport(input: {
       lines.push(`  The streak stops at ${s.date} (${s.verdict}): ${s.problems.join("; ")}`);
     }
   }
-  for (const d of input.days) {
+  // With nothing required of them the days would all read "clean", which says nothing: leave them out.
+  for (const d of input.requiredChains.length === 0 ? [] : input.days) {
     lines.push(`${d.date}  ${d.verdict.padEnd(7)}  ${d.prints} print(s)${d.problems.length > 0 ? `  ${d.problems.join("; ")}` : ""}`);
   }
   for (const r of input.rows.filter((x) => x.mismatch)) {
