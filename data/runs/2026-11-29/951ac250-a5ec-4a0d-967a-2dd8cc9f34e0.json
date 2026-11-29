@@ -1,0 +1,22 @@
+{
+  "run_id": "951ac250-a5ec-4a0d-967a-2dd8cc9f34e0",
+  "model_id": "mistral-small-3.2-24b-deepinfra",
+  "task_class": "T2",
+  "instance_id": "T2-02",
+  "seed": 2707098863,
+  "attempt": 1,
+  "usage": {
+    "input": 22327,
+    "output": 42,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 3032,
+  "gate_passed": true,
+  "raw_response_ref": "951ac250-a5ec-4a0d-967a-2dd8cc9f34e0.raw.json",
+  "deviations": [
+    "retry 1: OpenAI-compatible request failed: 429"
+  ],
+  "service_tier": "default",
+  "billed_usd": "0.001682925"
+}

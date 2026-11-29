@@ -1,0 +1,39 @@
+{
+  "id": "1ceeab00-d8a7-4bea-9a67-8b34f9220582",
+  "object": "chat.completion",
+  "created": 1795913041,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "CE9581\n597984\n03FABF\nF9F43A",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nI found four access codes: CE9581, 597984, 03FABF, and F9F43A.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22427,
+    "completion_tokens": 16,
+    "total_tokens": 22775,
+    "prompt_tokens_details": {
+      "text_tokens": 22427,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 332,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 452140000
+  },
+  "system_fingerprint": "fp_a93a75f155",
+  "service_tier": "default"
+}
