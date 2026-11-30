@@ -55,7 +55,8 @@ export async function callClaude(
       "anthropic-version": ANTHROPIC_VERSION,
       "content-type": "application/json",
     },
-    body: JSON.stringify({ model, system, messages, tools, max_tokens: maxTokens }),
+    // tools only when there are some: the health check's 1-token ping sends none.
+    body: JSON.stringify({ model, system, messages, ...(tools.length > 0 ? { tools } : {}), max_tokens: maxTokens }),
   });
   if (!res.ok) {
     const bodyText = await res.text().catch(() => "");

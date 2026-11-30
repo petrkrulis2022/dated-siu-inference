@@ -3,9 +3,10 @@ import { fetchChatDigest, type ChatDigestResponse } from "../lib/chat-digest.js"
 
 /**
  * Read-only view into the chat widget's own analysis layer — no session content ever reaches
- * this panel, only aggregates (chat-server's GET /digest never returns transcripts). Matches
- * every other panel's read-only, no-write-capable-import discipline; this one additionally never
- * imports anything wallet- or chain-related, since it has nothing to do with settlement.
+ * this panel, only aggregates (the console's GET /api/chat-digest never returns transcripts;
+ * read them in the local viewer, `pnpm --filter @touchstone/chat-server run transcripts`).
+ * Matches every other panel's read-only, no-write-capable-import discipline; this one additionally
+ * never imports anything wallet- or chain-related, since it has nothing to do with settlement.
  */
 export function ChatAnalyticsPanel(): React.JSX.Element {
   const [data, setData] = useState<ChatDigestResponse | null>(null);
@@ -36,7 +37,13 @@ export function ChatAnalyticsPanel(): React.JSX.Element {
           </div>
           <div className="stat">
             <div className="value">${data.today.spent_usd}</div>
-            <div className="label">Spent today (of the daily cap)</div>
+            <div className="label">Model cost of today's replies</div>
+          </div>
+          <div className="stat">
+            <div className="value">
+              {data.closing.answered} / {data.closing.asked}
+            </div>
+            <div className="label">Closing question answered / asked (90 days)</div>
           </div>
         </div>
       )}
