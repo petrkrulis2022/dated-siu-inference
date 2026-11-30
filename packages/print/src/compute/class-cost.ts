@@ -86,6 +86,27 @@ function adjusted(price: ModelPrice, adjustment: CallPricing["adjustment"]): Mod
   };
 }
 
+/**
+ * How a constituent's calls measured TODAY are priced in a print computed under `billed` (rules-2026-11-20) and `cachedOnce` (rules-2026-11-21):
+ * the one definition the print's computeIndex and the class-cost file (class-costs.ts) both use, so the two can never price a call differently.
+ * Carried-forward usage is priced differently (never billed) and is not covered here.
+ */
+export function measuredCallPricing(
+  model: { price: ModelPrice; tierPrices?: Record<string, ModelPrice>; cachedInsideInput?: boolean; reasoningInsideOutput?: boolean },
+  billed: boolean,
+  cachedOnce: boolean,
+  adjustment?: CallPricing["adjustment"],
+): CallPricing {
+  return {
+    price: model.price,
+    tierPrices: model.tierPrices,
+    billed,
+    cachedInsideInput: cachedOnce && model.cachedInsideInput === true,
+    reasoningInsideOutput: cachedOnce && model.reasoningInsideOutput === true,
+    adjustment,
+  };
+}
+
 /** The cost of one call under `pricing` — the one place a call is priced. */
 export function callCostOf(record: RunRecord, pricing: CallPricing): DecimalValue {
   const list = listPriceAt(pricing, record.service_tier);

@@ -1,7 +1,7 @@
 import type { Print, RunRecord } from "@touchstone/sdk";
 import { D, median, type DecimalValue } from "../decimal.js";
 import { DEFAULT_ROUNDING, roundDatedSiu, roundDown, roundHalfUp, type RoundingRules } from "../rounding.js";
-import { computeClassCost, type ModelPrice } from "./class-cost.js";
+import { computeClassCost, measuredCallPricing, type ModelPrice } from "./class-cost.js";
 import { computeBasketCost, type ClassWeights, type TaskClass } from "./basket-cost.js";
 import { computeDatedSiu, resolveWeights } from "./weights.js";
 import { computeExchangeRateTable } from "./exchange-rate.js";
@@ -16,6 +16,7 @@ export * from "./sensitivity.js";
 export * from "./cost-of-production.js";
 export * from "./spend-by-provider.js";
 export * from "./price-check.js";
+export * from "./class-costs.js";
 
 const TASK_CLASSES: TaskClass[] = ["T1", "T2", "T3"];
 
@@ -178,14 +179,7 @@ function computeIndex(
     const byClass = {} as Record<TaskClass, ReturnType<typeof computeClassCost>>;
     for (const cls of TASK_CLASSES) {
       const classRecords = model.records.filter((r) => r.task_class === cls);
-      byClass[cls] = computeClassCost(classRecords, {
-        price: model.price,
-        tierPrices: model.tierPrices,
-        billed,
-        cachedInsideInput: cachedOnce && model.cachedInsideInput === true,
-        reasoningInsideOutput: cachedOnce && model.reasoningInsideOutput === true,
-        adjustment: variant?.adjust(model.model_id, cls),
-      });
+      byClass[cls] = computeClassCost(classRecords, measuredCallPricing(model, billed, cachedOnce, variant?.adjust(model.model_id, cls)));
     }
 
     const basket = computeBasketCost(byClass, classWeights);

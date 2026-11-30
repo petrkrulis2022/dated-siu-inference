@@ -29,7 +29,7 @@ export function runsDirFor(printId: string): string {
  * was actually just this file. `.raw.json` files are excluded by a suffix check instead (there
  * being no fixed number of them), not by this set.
  */
-export const NON_RUN_RECORD_FILES = new Set(["index.json", "reconciliation.json", "spend-by-provider.json", "price-check.json"]);
+export const NON_RUN_RECORD_FILES = new Set(["index.json", "reconciliation.json", "spend-by-provider.json", "price-check.json", "class-costs.json"]);
 
 /**
  * rules-2026-11-20: every record carries the service tier and billed cost its response reported. A record written before those fields existed

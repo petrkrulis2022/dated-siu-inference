@@ -235,6 +235,10 @@ describe("rules-2026-11-20 inputs", () => {
     expect(NON_RUN_RECORD_FILES.has("price-check.json")).toBe(true);
   });
 
+  it("never reads the class-cost file (class-costs.json) as a run record", () => {
+    expect(NON_RUN_RECORD_FILES.has("class-costs.json")).toBe(true);
+  });
+
   describe("attachResponseBilling", () => {
     let dir: string;
     afterEach(async () => {
