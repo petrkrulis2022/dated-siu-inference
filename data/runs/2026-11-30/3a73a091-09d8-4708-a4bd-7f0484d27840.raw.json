@@ -1,0 +1,39 @@
+{
+  "id": "9601cd89-1730-4fea-b6c1-4b0c9698e040",
+  "object": "chat.completion",
+  "created": 1795999590,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "```javascript\nexport function cappedRunningTotal(nums, cap) {\n  const result = [];\n  let total = 0;\n  for (const num of nums) {\n    total = Math.min(total + num, cap);\n    result.push(total);\n  }\n  return result;\n}\n```",
+        "reasoning_content": "I need to implement a JavaScript function that computes a running total of an array of non-negative numbers, but caps the sum at a given positive value. Once the running total reaches or exceeds the cap, all subsequent positions in the output array should remain fixed at that cap.\n\nThe implementation uses a single loop over the input array. A running total is maintained and capped at each step with `Math.min(total + num, cap)`. This avoids tracking a separate boolean flag.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1357,
+    "completion_tokens": 62,
+    "total_tokens": 1895,
+    "prompt_tokens_details": {
+      "text_tokens": 1357,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 476,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 42140000
+  },
+  "system_fingerprint": "fp_6df9974d3109903b",
+  "service_tier": "default"
+}

@@ -1,0 +1,22 @@
+{
+  "run_id": "b17f6699-52e1-40bf-8f79-26130248ea1a",
+  "model_id": "grok-4.6",
+  "task_class": "T1",
+  "instance_id": "T1-01",
+  "seed": 378475399,
+  "attempt": 1,
+  "usage": {
+    "input": 2128,
+    "output": 46,
+    "cached_input": 1152,
+    "reasoning": 181
+  },
+  "latency_ms": 2059,
+  "gate_passed": true,
+  "raw_response_ref": "b17f6699-52e1-40bf-8f79-26130248ea1a.raw.json",
+  "deviations": [
+    "mandatory reasoning (thinking cannot be disabled) — 181 reasoning tokens used, billed separately from and not counted against max_tokens"
+  ],
+  "service_tier": "default",
+  "billed_usd": "0.00389"
+}

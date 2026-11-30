@@ -1,0 +1,39 @@
+{
+  "id": "4ffb1929-0c04-4422-8001-200768a16cfd",
+  "object": "chat.completion",
+  "created": 1795999584,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "64CE88\n44E69A\n6AA232\n409D60",
+        "reasoning_content": "I will scan the archive log for access codes and list each one in order.\n\nI found four access codes so far: 64CE88, 44E69A, 6AA232, and 409D60. I am continuing to search the rest of the document.\n\nNo additional access codes were found in the remainder of the document.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22536,
+    "completion_tokens": 16,
+    "total_tokens": 23013,
+    "prompt_tokens_details": {
+      "text_tokens": 22536,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 461,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 462060000
+  },
+  "system_fingerprint": "fp_f9bb674a24",
+  "service_tier": "default"
+}

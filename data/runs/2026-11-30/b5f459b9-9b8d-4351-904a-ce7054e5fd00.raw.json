@@ -1,0 +1,39 @@
+{
+  "id": "e1c1f248-f54c-4d58-9d73-1c5339486562",
+  "object": "chat.completion",
+  "created": 1795999582,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"tracking_id\":\"SH-91F498\",\"origin_city\":\"Cebu\",\"destination_city\":\"Recife\",\"weight_kg\":292,\"status\":\"pending\",\"priority\":\"standard\"}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nThe shipment SH-91F498 originated in Cebu and is destined for Recife. It weighs 292 kilograms with standard priority and is currently pending.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2115,
+    "completion_tokens": 45,
+    "total_tokens": 2422,
+    "prompt_tokens_details": {
+      "text_tokens": 2115,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 262,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 43440000
+  },
+  "system_fingerprint": "fp_6df9974d3109903b",
+  "service_tier": "default"
+}
