@@ -35,7 +35,9 @@ import {
   QualifyingSetError,
   type PriorAttempt,
 } from "../publish.js";
-import { computePriceCheck, computeSpendByProvider } from "../compute/index.js";
+import { classCostsDisagreements, computeClassCostsFile, computePriceCheck, computeSpendByProvider } from "../compute/index.js";
+import { printBodyHashHex } from "../sign/canonicalise.js";
+import { basketCostDpOf, writeClassCostsFile } from "./class-costs-file.js";
 import {
   attachResponseBilling,
   buildModelInputs,
@@ -439,6 +441,31 @@ try {
     "utf-8",
   );
   console.log(`Per-provider spend summary: ${JSON.stringify(spendByProvider)} (${spendPath})`);
+
+  // The class-cost file (compute/class-costs.ts): each constituent's class costs, pass counts and all-in cost per correct answer, from the same
+  // records and the same pricing flags the print was just computed with. Never part of the signed print, and best-effort: a failure here is a
+  // logged line, never a failed or blocked print. A file that does not reproduce the print's own basket costs is not written.
+  try {
+    const classCosts = computeClassCostsFile(
+      {
+        classWeights: { T1: TASK_CLASSES.T1.weight, T2: TASK_CLASSES.T2.weight, T3: TASK_CLASSES.T3.weight },
+        models,
+        weightByModelFamily: WEIGHT_BY_MODEL_FAMILY,
+        billedCostWhereReported: BILLED_COST_WHERE_REPORTED,
+        cachedTokensCountedOnce: CACHED_TOKENS_COUNTED_ONCE,
+      },
+      result.print,
+      printBodyHashHex(result.print),
+    );
+    const problems = classCostsDisagreements(classCosts, basketCostDpOf(result.print));
+    if (problems.length > 0) {
+      console.log(`CLASS_COSTS_SKIPPED ${JSON.stringify({ reason: "does not reproduce the print", problems })}`);
+    } else {
+      console.log(`Class costs: ${await writeClassCostsFile(classCosts)}`);
+    }
+  } catch (err) {
+    console.log(`CLASS_COSTS_SKIPPED ${JSON.stringify({ reason: err instanceof Error ? err.message : String(err) })}`);
+  }
 
   // Tier segmentation — design-doc §4a "grades, not refineries": Frontier SIU and Commodity
   // SIU, computed from the exact same run records as Dated SIU above, at no additional
