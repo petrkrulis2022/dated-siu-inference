@@ -1,4 +1,5 @@
 import type { PaymentsReport } from "../../../server/lib/payments.js";
+import type { EventsStatus } from "../../../server/indexer/events-status.js";
 export interface ConfigResponse {
   chainName: string;
   chainId: number;
@@ -9,6 +10,8 @@ export interface ConfigResponse {
    * into data/registry/pipeline-config.json on every successful automated publish. Null before
    * the first automated run has ever succeeded. */
   spendCeilingUsd: string | null;
+  /** Written by the static build (scripts/build-static-api.ts); absent from the local dev server. */
+  eventsStatus?: EventsStatus;
 }
 
 export interface PrintVerification {
