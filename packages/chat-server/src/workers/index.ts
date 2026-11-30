@@ -146,7 +146,7 @@ app.post("/chat", async (c) => {
 
   if (!reservation.allowed) {
     const reply = await indexOnlyReply(
-      c.env.MCP_SERVER_URL,
+      mcpUrls(c.env),
       message,
       "Today's chat budget has been reached.",
     );
@@ -164,7 +164,8 @@ app.post("/chat", async (c) => {
           callClaude(c.env.ANTHROPIC_API_KEY, c.env.CHAT_MODEL, system, messages, tools),
         fetchIndex: () => fetchLiveIndex(c.env.MCP_SERVER_URL),
         siteUrl: c.env.SITE_URL,
-        mcpServerUrl: c.env.MCP_SERVER_URL,
+        // Shown to the visitor: the untagged address (see McpUrls).
+        mcpServerUrl: c.env.MCP_PUBLIC_URL,
       },
     );
   } catch (e) {
@@ -177,7 +178,7 @@ app.post("/chat", async (c) => {
       `chat: the model call failed${typeof status === "number" ? ` (HTTP ${status})` : ""}`,
     );
     const reply = await indexOnlyReply(
-      c.env.MCP_SERVER_URL,
+      mcpUrls(c.env),
       message,
       "The assistant can't answer right now.",
     );
@@ -229,16 +230,28 @@ async function finishTurn(
 /** A reply that needs no model: get_index is free and real, so a question about the current value
  * still gets the live, published number; anything else gets the links. Used when the day's budget
  * is spent and when the model cannot answer. */
-async function indexOnlyReply(mcpServerUrl: string, message: string, why: string): Promise<string> {
+async function indexOnlyReply(urls: McpUrls, message: string, why: string): Promise<string> {
   if (looksLikeIndexQuestion(message)) {
     try {
-      return `${why} ${summarizeIndexWithoutLlm(await fetchLiveIndex(mcpServerUrl))}`;
+      return `${why} ${summarizeIndexWithoutLlm(await fetchLiveIndex(urls.lookup))}`;
     } catch {
       // fall through to the plain reply below
     }
   }
-  return `${why} Today's print and how it is measured are at https://prints.touchstoneassay.com, and agents can query the MCP server at ${mcpServerUrl}. Please try again later.`;
+  return `${why} Today's print and how it is measured are at https://prints.touchstoneassay.com, and agents can query the MCP server at ${urls.public}. Please try again later.`;
 }
+
+/**
+ * The MCP server's address, twice. `lookup` (MCP_SERVER_URL, tagged ?via=touchstone) is what this
+ * Worker calls for its own get_index lookups and its health check, so the MCP server's weekly report
+ * counts them as Touchstone's own traffic, never as a listing's. `public` (MCP_PUBLIC_URL, untagged)
+ * is the address shown to visitors: their agents' calls must not carry our internal tag.
+ */
+interface McpUrls {
+  lookup: string;
+  public: string;
+}
+const mcpUrls = (env: Env): McpUrls => ({ lookup: env.MCP_SERVER_URL, public: env.MCP_PUBLIC_URL });
 
 app.get("/health", async (c) => {
   const cached = await c.env.CHAT_LIMITS.get<HealthReport>(HEALTH_CACHE_KEY, "json");

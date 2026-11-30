@@ -6,7 +6,8 @@ interface __BaseEnv_Env {
 	CHAT_DB: D1Database;
 	CHAT_DAILY_CEILING_USD: "3.00";
 	CHAT_MODEL: "claude-haiku-4-5-20251001";
-	MCP_SERVER_URL: "https://mcp.touchstoneassay.com/mcp";
+	MCP_SERVER_URL: "https://mcp.touchstoneassay.com/mcp?via=touchstone";
+	MCP_PUBLIC_URL: "https://mcp.touchstoneassay.com/mcp";
 	SITE_URL: "https://prints.touchstoneassay.com";
 	CONSOLE_URL: "https://console.touchstoneassay.com";
 	CHAT_BUDGET: DurableObjectNamespace<import("./src/workers/index").ChatBudgetTracker>;
@@ -24,7 +25,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "CHAT_DAILY_CEILING_USD" | "CHAT_MODEL" | "MCP_SERVER_URL" | "SITE_URL" | "CONSOLE_URL">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "CHAT_DAILY_CEILING_USD" | "CHAT_MODEL" | "MCP_SERVER_URL" | "MCP_PUBLIC_URL" | "SITE_URL" | "CONSOLE_URL">> {}
 }
 
 // Begin runtime types

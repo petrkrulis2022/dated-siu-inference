@@ -39,7 +39,9 @@ const sessionsOut = arg("--sessions");
 const only = arg("--only")?.split(",");
 const model = process.env.CHAT_MODEL ?? "claude-haiku-4-5-20251001"; // wrangler.jsonc's CHAT_MODEL
 const siteUrl = "https://prints.touchstoneassay.com";
-const mcpServerUrl = "https://mcp.touchstoneassay.com/mcp";
+const mcpServerUrl = "https://mcp.touchstoneassay.com/mcp"; // shown in the prompt, as the Worker does
+// Our own get_index lookups carry the "touchstone" tag, so the weekly report never counts them as a listing's traffic.
+const lookupUrl = `${mcpServerUrl}?via=touchstone`;
 
 interface Answer {
   text: string;
@@ -51,7 +53,7 @@ interface Answer {
 async function localAnswer(c: ReplyCase, key: string): Promise<Answer> {
   const turn = await runTurn([{ role: "user", content: c.message }], {
     callClaude: (system, messages, tools) => callClaude(key, model, system, messages, tools),
-    fetchIndex: () => fetchLiveIndex(mcpServerUrl),
+    fetchIndex: () => fetchLiveIndex(lookupUrl),
     siteUrl,
     mcpServerUrl,
   });
@@ -83,7 +85,7 @@ if (!endpoint && !key) {
   process.exit(2);
 }
 const todaysIndex = endpoint
-  ? indexForModel(await fetchLiveIndex(mcpServerUrl), siteUrl)
+  ? indexForModel(await fetchLiveIndex(lookupUrl), siteUrl)
   : undefined;
 
 const outcomes: (Answer & { id: string; kind: string; message: string; checks: CheckResult[] })[] =
