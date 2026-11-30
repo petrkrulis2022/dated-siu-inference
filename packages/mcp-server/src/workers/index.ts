@@ -72,18 +72,14 @@ async function paidCallWouldSucceed(
   try {
     const dataSource = githubDataSource(env.PRINTS_CACHE);
     const { print } = await dataSource.loadLatestPrint();
-    const snapshot = await dataSource.loadPriceSnapshot(print.price_snapshot_ref);
     if (toolName === "convert") {
-      convertTool(args as unknown as ConvertInput, print, snapshot);
+      convertTool(args as unknown as ConvertInput, print, await dataSource.loadPriceSnapshot(print.price_snapshot_ref));
     } else if (toolName === "cost_per_correct_answer") {
       const input = args as unknown as CostPerCorrectAnswerInput;
       const { days, daysWithoutData, rate } = await loadCostPerCorrectAnswerData(input, dataSource);
       costPerCorrectAnswerTool(input, days, daysWithoutData, rate);
     } else {
-      const input = args as unknown as GetQuoteInput;
-      const allRecords = await dataSource.loadRunRecords(print.print_id);
-      const modelRecords = allRecords.filter((r) => r.model_id === input.model);
-      getQuoteTool(input, print, snapshot, modelRecords);
+      getQuoteTool(args as unknown as GetQuoteInput, print, await dataSource.loadClassCosts(print.print_id));
     }
     console.log(`[latency] ${toolName} would succeed: ${Date.now() - t0}ms (ok)`);
     return true;

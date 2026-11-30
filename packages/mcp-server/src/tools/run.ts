@@ -1,4 +1,3 @@
-import type { RunRecord } from "@touchstone/sdk";
 import type { PrintDataSource } from "../print-data-source.js";
 import type { SettlementReader } from "../settlement/reader.js";
 import { getIndexTool, type GetIndexInput } from "./get-index.js";
@@ -33,10 +32,8 @@ export async function runTool(name: ToolName, args: unknown, deps: ToolDeps): Pr
     case "get_quote": {
       const input = args as GetQuoteInput;
       const { print } = await deps.dataSource.loadLatestPrint();
-      const snapshot = await deps.dataSource.loadPriceSnapshot(print.price_snapshot_ref);
-      const allRecords: RunRecord[] = await deps.dataSource.loadRunRecords(print.print_id);
-      const modelRecords = allRecords.filter((r) => r.model_id === input.model);
-      return getQuoteTool(input, print, snapshot, modelRecords);
+      // The print's own class cost, never a separate pricing path (./get-quote.ts).
+      return getQuoteTool(input, print, await deps.dataSource.loadClassCosts(print.print_id));
     }
     case "convert": {
       const { print } = await deps.dataSource.loadLatestPrint();

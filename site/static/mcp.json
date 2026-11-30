@@ -20,7 +20,7 @@
     },
     {
       "name": "convert",
-      "description": "SIU + USD equivalent for a specific token count against a model.",
+      "description": "SIU + USD equivalent for a specific token count against a model: an estimate at the provider's list price; not a measured print figure.",
       "price_usd": "0.001",
       "free": false
     },

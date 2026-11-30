@@ -316,7 +316,7 @@ export function buildOpenApi(options: {
   if (offered("get_quote")) {
     const description = paidDescription(
       "get_quote",
-      "SIU price, exchange rate and index references for one task class and model.",
+      "The print's own cost for one task class on one model (from that day's class-cost file), in SIU and USD, with index references.",
       profile,
     );
     paths["/v1/quote"] = {
@@ -342,7 +342,7 @@ export function buildOpenApi(options: {
   if (offered("convert")) {
     const description = paidDescription(
       "convert",
-      "Convert a model call's token counts into SIU and USD.",
+      "Convert a model call's token counts into SIU and USD: an estimate at the provider's list price; not a measured print figure.",
       profile,
     );
     paths["/v1/convert"] = {

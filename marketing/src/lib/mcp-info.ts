@@ -57,7 +57,7 @@ export const MCP_TOOLS: McpToolInfo[] = [
     free: true,
   },
   paid("get_quote", "SIU price and USD equivalent for one call of a task class against a model."),
-  paid("convert", "SIU + USD equivalent for a specific token count against a model."),
+  paid("convert", "SIU + USD equivalent for a specific token count against a model: an estimate at the provider's list price; not a measured print figure."),
   paid("verify_receipt", "Reads an on-chain settlement and returns a signed attestation of quoted vs. paid."),
   paid(
     "cost_per_correct_answer",
