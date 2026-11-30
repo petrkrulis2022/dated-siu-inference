@@ -12,7 +12,8 @@ export const SITE_LABEL = "AI work price index";
 export const PAID_TOOL_PRICES_USD = {
   "get_quote": "0.001",
   "convert": "0.001",
-  "verify_receipt": "0.01"
+  "verify_receipt": "0.01",
+  "cost_per_correct_answer": "0.002"
 } as const;
 
 export const PAYMENT_NETWORKS = [

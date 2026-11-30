@@ -1,5 +1,6 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
 import type { PriceSnapshot, Print, RunManifest, RunRecord } from "@touchstone/sdk";
+import { CLASS_COSTS_FILE, type ClassCostsFile } from "@touchstone/print";
 import type { PrintDataSource } from "../print-data-source.js";
 import { GITHUB_RAW_BASE } from "./env.js";
 import { cached, type CacheOutcome } from "./kv-cache.js";
@@ -163,6 +164,16 @@ export function githubDataSource(kv: KVNamespace): PrintDataSource {
         () => fetchRunRecords(printId),
       );
       return outcome.value;
+    },
+
+    // A class-cost file never changes once written (the writer refuses to overwrite), so it is cached as long as a print. A missing one is not
+    // cached: `cached` stores only a successful fetch, so a file written later is found on the next call.
+    async loadClassCosts(printId) {
+      return cached<ClassCostsFile>(kv, `class-costs:${printId}`, IMMUTABLE_TTL_SECONDS, () =>
+        fetchJson(`${GITHUB_RAW_BASE}/data/runs/${encodeURIComponent(printId)}/${CLASS_COSTS_FILE}`),
+      )
+        .then((outcome) => outcome.value)
+        .catch(() => undefined);
     },
   };
 }

@@ -49,6 +49,7 @@ describe("buildOpenApi", () => {
     it.each([
       ["/v1/quote", "get_quote"],
       ["/v1/convert", "convert"],
+      ["/v1/cost-per-correct-answer", "cost_per_correct_answer"],
     ] as const)(
       "%s: query parameters and body properties are exactly the tool's arguments",
       (path, tool) => {
@@ -105,6 +106,10 @@ describe("buildOpenApi", () => {
     expect(d.paths["/v1/verify-receipt"]?.post?.["x-price-usd"]).toBe(
       TOOL_PRICES.verify_receipt?.replace("$", ""),
     );
+    expect(d.paths["/v1/cost-per-correct-answer"]?.get?.["x-price-usd"]).toBe(
+      TOOL_PRICES.cost_per_correct_answer?.replace("$", ""),
+    );
+    expect(TOOL_PRICES.cost_per_correct_answer).toBe("$0.002");
     expect(d.paths["/v1/index"]?.get?.["x-price-usd"]).toBeUndefined();
   });
 
@@ -127,6 +132,7 @@ describe("buildOpenApi", () => {
       const d = doc("testnet");
       expect(Object.keys(d.paths).sort()).toEqual([
         "/v1/convert",
+        "/v1/cost-per-correct-answer",
         "/v1/index",
         "/v1/quote",
         "/v1/verify-receipt",
@@ -139,7 +145,12 @@ describe("buildOpenApi", () => {
 
     it("mainnet: no verify-receipt, and exactly the mainnet networks", () => {
       const d = doc("mainnet");
-      expect(Object.keys(d.paths).sort()).toEqual(["/v1/convert", "/v1/index", "/v1/quote"]);
+      expect(Object.keys(d.paths).sort()).toEqual([
+        "/v1/convert",
+        "/v1/cost-per-correct-answer",
+        "/v1/index",
+        "/v1/quote",
+      ]);
       expect(d.info["x-touchstone-networks"]).toEqual([
         ...PROFILES.mainnet.circle.networks,
         ...PROFILES.mainnet.selfSettled.map((n) => n.network),

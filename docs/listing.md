@@ -27,7 +27,7 @@ The facts every listing states, generated from the same source the server's payw
 | Description, MCP registry (100 characters max) | Dated SIU, the daily benchmark price of verified AI work: free index; USDC quotes on Base and Arc. |
 | Payment networks | Base `eip155:8453` (USDC `0x8335…2913`), Arc `eip155:5042` (USDC `0x3600…0000`): mainnet |
 | Payment route | x402 through Circle Gateway (batched nanopayments) |
-| Prices (USDC) | `get_index` free · `get_quote` $0.001 · `convert` $0.001 · `verify_receipt` $0.01 |
+| Prices (USDC) | `get_index` free · `get_quote` $0.001 · `convert` $0.001 · `verify_receipt` $0.01 · `cost_per_correct_answer` $0.002 |
 | Not on mainnet yet | `verify_receipt`: Not available on mainnet yet: mainnet receipt attestation is not built. A call to it there is answered without charge. |
 | SIU price | Each 402 payment offer also states the price in mSIU at the latest Commodity print, in a touchstone block beside the USDC amount. It follows the daily print and is omitted when that print is more than 7 days old. [How it is computed](https://github.com/petrkrulis2022/dated-siu-inference/blob/main/packages/mcp-server/README.md#the-siu-price-in-every-402). |
 
@@ -110,8 +110,10 @@ paywalled gets skipped.
 > **`get_index` is free** and returns the signed print. `get_quote` and `convert` ($0.001 each)
 > price a task or a token count in SIU and USD against the current print, paid per call in real
 > USDC on Base or Arc over x402 through Circle Gateway. Every 402 also states the price in mSIU at
-> the latest Commodity print. `verify_receipt` ($0.01), which attests an escrow settlement, is not
-> available on mainnet yet. Method: verified, not surveyed — the index is measured by actually
+> the latest Commodity print. `cost_per_correct_answer` ($0.002) ranks the models of one task class
+> by cost per correct answer, with pass rate and latency, over the last 7 printed days (on Touchstone
+> Assay's own benchmark tasks, not yours). `verify_receipt` ($0.01), which attests an escrow
+> settlement, is not available on mainnet yet. Method: verified, not surveyed — the index is measured by actually
 > buying inference, not by surveying list prices.
 
 One-line variant (character-limited fields):

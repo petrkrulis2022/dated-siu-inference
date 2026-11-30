@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PriceSnapshot, Print, RunRecord } from "@touchstone/sdk";
+import type { ClassCostsFile } from "@touchstone/print";
 import { buildQuoteBody, signQuote } from "@touchstone/sdk";
 import type { createToolPaywall } from "../paywall.js";
 import type { NetworkProfile } from "../networks.js";
@@ -63,6 +64,19 @@ const runRecord: RunRecord = {
   deviations: [],
 };
 
+const classEntry = { instances: 5, passing_instances: 4, attempts: 5, class_cost_usd: "0.002", spend_usd: "0.01", all_in_cost_per_pass_usd: "0.0025", median_latency_ms: "100" };
+const classCosts = {
+  version: 1,
+  print_id: "2026-08-14",
+  date: "2026-08-14",
+  print_body_hash: `0x${"ee".repeat(32)}`,
+  price_snapshot_ref: "snap-1.json",
+  class_weights: { T1: "0.50", T2: "0.30", T3: "0.20" },
+  task_classes: { T1: "structured extraction", T2: "long-context lookup", T3: "code" },
+  notes: [],
+  models: [{ model_id: "A", print: { status: "measured", cost_usd: "0.001" }, classes: { T1: classEntry, T2: classEntry, T3: classEntry } }],
+} as ClassCostsFile;
+
 const dataSource: PrintDataSource = {
   loadLatestPrint: async () => ({ print, cached: false, fetchedAt: "2026-08-14T00:00:00Z" }),
   loadPrintByDate: async (date) => {
@@ -72,6 +86,7 @@ const dataSource: PrintDataSource = {
   listPrintIds: async () => [print.print_id],
   loadPriceSnapshot: async () => snapshot,
   loadRunRecords: async () => [runRecord],
+  loadClassCosts: async (printId) => (printId === print.print_id ? classCosts : undefined),
 };
 
 const VALID_QUOTE = signQuote(
@@ -239,6 +254,8 @@ describe("a paid route with no payment attached", () => {
     ["GET", "/v1/convert"],
     ["POST", "/v1/convert"],
     ["POST", "/v1/verify-receipt"],
+    ["GET", "/v1/cost-per-correct-answer"],
+    ["POST", "/v1/cost-per-correct-answer"],
   ])("%s %s is challenged, never refused, when unpaid and empty", async (method, path) => {
     const res = await harness().call(path, { method });
     expect(res.status).toBe(402);
@@ -492,5 +509,64 @@ describe("GET /openapi.json", () => {
   it("is cached for no more than a minute, so a switch of profile shows quickly", async () => {
     const res = await harness().call("/openapi.json");
     expect(res.headers.get("Cache-Control")).toBe("public, max-age=60");
+  });
+});
+
+describe("cost_per_correct_answer with a payment attached", () => {
+  it("ranks the models of a task class from the class-cost files, in USD and SIU, and records the settlement", async () => {
+    const h = harness();
+    const res = await h.call("/v1/cost-per-correct-answer?task_class=T3&window_days=1", h.paid());
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      task_class: "T3",
+      task_class_name: "code",
+      window_days: 1,
+      siu_rate: { print_id: "2026-08-14", usd_per_siu: "0.0019" },
+      rows: [
+        {
+          model_id: "A",
+          pass_rate: "4/5",
+          class_cost_usd: "0.002",
+          all_in_cost_per_pass_usd: "0.0025",
+          all_in_cost_per_pass_siu: "1.31579",
+          median_latency_ms: "100",
+        },
+      ],
+      prints: [{ print_id: "2026-08-14", class_costs_file: "data/runs/2026-08-14/class-costs.json" }],
+    });
+    expect((body.caveats as string[]).join(" ")).toMatch(/not on your task/);
+    expect(h.recorded).toEqual([{ tool: "cost_per_correct_answer", payment: PAYMENT, selfSettled: ["eip155:2368"] }]);
+  });
+
+  it("serves the identical answer over POST with a JSON body, and parses a comma-separated models filter", async () => {
+    const h = harness();
+    const viaGet = await (await h.call("/v1/cost-per-correct-answer?task_class=T1&models=A", h.paid())).json();
+    const viaPost = await (
+      await h.call("/v1/cost-per-correct-answer", h.post({ task_class: "T1", models: ["A"] }, { "payment-signature": "good" }))
+    ).json();
+    expect(viaPost).toEqual(viaGet);
+  });
+
+  it.each([
+    ["a missing task_class", "/v1/cost-per-correct-answer"],
+    ["an unknown task class", "/v1/cost-per-correct-answer?task_class=T9"],
+    ["a window other than 1 or 7", "/v1/cost-per-correct-answer?task_class=T1&window_days=3"],
+    ["a non-numeric window", "/v1/cost-per-correct-answer?task_class=T1&window_days=week"],
+  ])("refuses %s with a 400, uncharged, before the paywall runs", async (_label, path) => {
+    const h = harness();
+    const res = await h.call(path, h.paid());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ charged: false });
+    expect(h.paywallCalls).toHaveLength(0);
+  });
+
+  it("refuses a model the window holds no data for with a 422, uncharged, before the paywall runs", async () => {
+    const h = harness();
+    const res = await h.call("/v1/cost-per-correct-answer?task_class=T1&models=ghost", h.paid());
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ charged: false });
+    expect(h.paywallCalls).toHaveLength(0);
+    expect(h.recorded).toHaveLength(0);
   });
 });

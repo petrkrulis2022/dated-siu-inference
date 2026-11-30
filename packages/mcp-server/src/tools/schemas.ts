@@ -2,6 +2,7 @@ import { z } from "zod";
 import { validateTouchstoneQuote } from "@touchstone/sdk";
 import { TASK_CLASSES } from "./get-quote.js";
 import { SUPPORTED_VERIFY_RECEIPT_CHAINS } from "./verify-receipt.js";
+import { isAllowedWindow } from "./cost-per-correct-answer.js";
 
 /**
  * Each tool's input schema — the single copy both the MCP registration (../server.ts) and the
@@ -25,6 +26,11 @@ export const TOOL_INPUT_SHAPES = {
     tx_hash: z.string(),
     quote: z.record(z.string(), z.unknown()),
   },
+  cost_per_correct_answer: {
+    task_class: z.string().describe("T1 structured extraction, T2 long-context lookup, or T3 code."),
+    window_days: z.number().int().optional().describe("1 or 7 printed days; default 7."),
+    models: z.array(z.string()).optional().describe("Only these model ids; default every constituent."),
+  },
 } as const;
 
 /**
@@ -38,6 +44,7 @@ export const TOOL_INPUT_SHAPES = {
  */
 const TOOL_INPUT_CHECKS: Record<string, (args: Record<string, unknown>) => boolean> = {
   get_quote: (a) => TASK_CLASSES.has(a.task_class as string),
+  cost_per_correct_answer: (a) => TASK_CLASSES.has(a.task_class as string) && isAllowedWindow(a.window_days),
   verify_receipt: (a) =>
     (SUPPORTED_VERIFY_RECEIPT_CHAINS as readonly string[]).includes(a.chain as string) &&
     validateTouchstoneQuote(a.quote).valid,

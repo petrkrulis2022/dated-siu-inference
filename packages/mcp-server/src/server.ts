@@ -37,7 +37,7 @@ export interface McpServerOptions {
 }
 
 /**
- * The four tools' descriptions. A paid tool's states its price the way every other surface does
+ * The five tools' descriptions. A paid tool's states its price the way every other surface does
  * (@touchstone/print's priceLabel): USD, plus mSIU at the latest Commodity print when there is one.
  * The 402 a call receives is the authority on the amount (Kite's floor is higher).
  */
@@ -51,10 +51,15 @@ export function toolDescriptions(
     get_quote: `SIU price, exchange rate and index refs for one task class and model. ${price("get_quote")}`,
     convert: `Convert a model call's token counts into SIU and USD. ${price("convert")}`,
     verify_receipt: `Reads an on-chain settlement and returns a signed attestation. ${price("verify_receipt")}`,
+    cost_per_correct_answer:
+      "Which model gives correct answers cheapest for one task class (T1 structured extraction, T2 long-context lookup, T3 code): " +
+      "cost per correct answer, pass rate and latency per model, from the signed prints' executed runs over the last 7 printed days " +
+      "(window_days 1 or 7). Results are on Touchstone Assay's own generated benchmark tasks of that class, not on your task; each model " +
+      `runs 5 instances per class per day, so one day is noisy. ${price("cost_per_correct_answer")}`,
   };
 }
 
-/** The four tools — build1-spec.md §9. Pricing is enforced entirely outside this function, by
+/** The five tools — build1-spec.md §9. Pricing is enforced entirely outside this function, by
  * ../paywall.ts dispatching in front of the transport; a tool handler here never checks payment
  * itself, it only does the work the caller already paid (or didn't need to pay) for. Each
  * handler is thin I/O glue over the pure, independently-tested functions in ./tools/. */
@@ -111,6 +116,15 @@ export function createTouchstoneMcpServer(options: McpServerOptions): McpServer 
       inputSchema: TOOL_INPUT_SHAPES.verify_receipt,
     },
     handler("verify_receipt"),
+  );
+
+  server.registerTool(
+    "cost_per_correct_answer",
+    {
+      description: descriptions.cost_per_correct_answer,
+      inputSchema: TOOL_INPUT_SHAPES.cost_per_correct_answer,
+    },
+    handler("cost_per_correct_answer"),
   );
 
   return server;

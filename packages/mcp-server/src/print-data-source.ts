@@ -1,7 +1,16 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import type { PriceSnapshot, Print, RunRecord } from "@touchstone/sdk";
-import { loadPrint, loadPriceSnapshot, loadRunRecords, printsDir } from "@touchstone/print";
+import {
+  CLASS_COSTS_FILE,
+  loadPrint,
+  loadPriceSnapshot,
+  loadRunRecords,
+  printsDir,
+  runsDirFor,
+  type ClassCostsFile,
+} from "@touchstone/print";
 
 const NOT_PUBLISHED_MESSAGE =
   "No print has been published yet — data/prints/ has no latest.json. Publish one with " +
@@ -28,6 +37,9 @@ export interface PrintDataSource {
    * excluded from a print), matching the fs-based default's own `.catch(() => [])` convention
    * rather than failing the whole tool call over it. */
   loadRunRecords(printId: string): Promise<RunRecord[]>;
+  /** The print's class-cost file (data/runs/<print_id>/class-costs.json), or undefined when it has none (a print from before the file existed,
+   * a correction with no runs of its own). Never rejects, for the same reason as loadRunRecords. */
+  loadClassCosts(printId: string): Promise<ClassCostsFile | undefined>;
 }
 
 /** The Node/CLI implementation — reads `data/prints/`/`data/registry/` off the local filesystem
@@ -50,5 +62,9 @@ export function defaultDataSource(printsDirPath: string = printsDir()): PrintDat
     },
     loadPriceSnapshot: (ref) => loadPriceSnapshot(ref),
     loadRunRecords: (printId) => loadRunRecords(printId).catch(() => []),
+    loadClassCosts: (printId) =>
+      readFile(join(runsDirFor(printId), CLASS_COSTS_FILE), "utf-8")
+        .then((text) => JSON.parse(text) as ClassCostsFile)
+        .catch(() => undefined),
   };
 }

@@ -5,8 +5,13 @@ import { getIndexTool, type GetIndexInput } from "./get-index.js";
 import { getQuoteTool, type GetQuoteInput } from "./get-quote.js";
 import { convertTool, type ConvertInput } from "./convert.js";
 import { verifyReceiptTool, type VerifyReceiptInput } from "./verify-receipt.js";
+import {
+  costPerCorrectAnswerTool,
+  loadCostPerCorrectAnswerData,
+  type CostPerCorrectAnswerInput,
+} from "./cost-per-correct-answer.js";
 
-export type ToolName = "get_index" | "get_quote" | "convert" | "verify_receipt";
+export type ToolName = "get_index" | "get_quote" | "convert" | "verify_receipt" | "cost_per_correct_answer";
 
 export interface ToolDeps {
   dataSource: PrintDataSource;
@@ -44,5 +49,10 @@ export async function runTool(name: ToolName, args: unknown, deps: ToolDeps): Pr
         deps.settlementReader,
         deps.attestationPrivateKeyHex,
       );
+    case "cost_per_correct_answer": {
+      const input = args as CostPerCorrectAnswerInput;
+      const { days, daysWithoutData, rate } = await loadCostPerCorrectAnswerData(input, deps.dataSource);
+      return costPerCorrectAnswerTool(input, days, daysWithoutData, rate);
+    }
   }
 }

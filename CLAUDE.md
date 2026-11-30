@@ -44,7 +44,7 @@ The analogy that governs design decisions: oil never got its own currency, it go
 ## Build sequence
 
 **Build 1 — current. The index and the rail.**
-The SIU basket and measurement harness; price scrapers; the print pipeline with signing and publication; a public index page; a four-tool MCP server behind x402 payment; the `touchstone-quote` specification; the agentic-settlement metadata specification; a non-custodial escrow contract on Base; a listing on the Circle for Agents marketplace; demo buyer and seller agents. Build 1 originally excluded any token; the owner lifted that rule on 2026-10-16 (invariant 3). Fee capture comes from being in the payment path, not from issuing an instrument.
+The SIU basket and measurement harness; price scrapers; the print pipeline with signing and publication; a public index page; a five-tool MCP server behind x402 payment (the fifth, `cost_per_correct_answer`, added by the owner on 2026-11-30); the `touchstone-quote` specification; the agentic-settlement metadata specification; a non-custodial escrow contract on Base; a listing on the Circle for Agents marketplace; demo buyer and seller agents. Build 1 originally excluded any token; the owner lifted that rule on 2026-10-16 (invariant 3). Fee capture comes from being in the payment path, not from issuing an instrument.
 
 **Build 2 — later. Do not implement, but do not foreclose.**
 `wSIU`: an ERC-20 (later SPL) minted by depositing USDC at the prevailing print, one wSIU representing one SIU of work, redeemable at the prevailing print. Its purpose is chained agent-to-agent payment without unwrapping to dollars at every hop. `SIUSD`: a dollar settlement token with the agentic metadata native in the contract, minted only against major stablecoins.
@@ -91,7 +91,7 @@ touchstone-assay/
     prices/          scrapers, model registry, immutable price snapshots
     print/           index computation, canonicalisation, signing
     sdk/             touchstone-quote types, quote builder/validator, receipt verifier
-    mcp-server/      four tools + x402 paywall
+    mcp-server/      five tools + x402 paywall
     contracts/       Solidity: TouchstoneAttestation, TouchstoneEscrow
     agents/          demo buyer + seller agents
   data/

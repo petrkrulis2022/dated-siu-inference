@@ -19,7 +19,7 @@ real print teaches you more about SIU than this file's own prose does.
 3. Read `dated_siu` for the current price and `exchange_rate_table` for how
    individual models compare.
 
-The other three tools cost real money per call, settled in real
+The other four tools cost real money per call, settled in real
 {{payment_networks}}.
 Each 402 challenge also states the price in mSIU at the latest Commodity print,
 in a `touchstone` block beside the USDC amount: {{siu_price_docs}}
@@ -32,6 +32,12 @@ in a `touchstone` block beside the USDC amount: {{siu_price_docs}}
 - `verify_receipt(chain, tx_hash)` — {{price:verify_receipt}} — reads an on-chain settlement and
   returns a signed attestation of what was quoted versus what was actually
   paid. {{mainnet_note:verify_receipt}}
+- `cost_per_correct_answer(task_class, window_days?, models?)` — {{price:cost_per_correct_answer}} —
+  which model gives correct answers cheapest for one task class (T1 structured
+  extraction, T2 long-context lookup, T3 code): cost per correct answer, pass
+  rate and latency per model, pooled over the last 7 printed days. Results are
+  on Touchstone Assay's own generated benchmark tasks of that class, not on your
+  task; each model runs 5 instances per class per day, so one day is noisy.
 
 Full reference, human-readable: https://prints.touchstoneassay.com/for-agents.html
 
