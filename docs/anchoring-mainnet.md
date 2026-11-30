@@ -150,10 +150,11 @@ Deploying cost the relayer about 0.0000035 ETH on Base and 0.0149 USDC on Arc.
 1. **Code only.** Done (PR #12): the client, the planner, the workflow wiring with the switch off, the
    daily check, and a rehearsal on the testnet contracts.
 2. **Deploy.** Done, see above.
-3. **Best-effort in the daily run.** Switched on 2026-11-28: `TOUCHSTONE_MAINNET_ANCHORING` is
-   `"best-effort"` in the publish workflow, so the first mainnet anchors are made by the run of
-   2026-11-29 (the 2026-11-28 prints were published before this and are not backfilled). After 14
-   consecutive clean days on the cross-chain check, propose `required`.
+3. **Best-effort in the daily run.** Switched on 2026-11-30 (PR #14 merged at 12:08 UTC):
+   `TOUCHSTONE_MAINNET_ANCHORING` is `"best-effort"` in the publish workflow, so the first mainnet
+   anchors are made by the run of 2026-12-01 (the prints of 2026-11-29 and 2026-11-30 were published
+   before this and are not backfilled). After 14 consecutive clean days on the cross-chain check,
+   propose `required`.
 
 ## How a reader checks a mainnet anchor
 

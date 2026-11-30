@@ -38,7 +38,7 @@ describe("the daily workflow's mainnet anchoring settings", () => {
     expect(() => anchoringMode({ [MAINNET_ANCHORING_ENV]: value })).not.toThrow();
   });
 
-  it("anchors on mainnet best-effort (Phase 3, switched on 2026-11-28)", () => {
+  it("anchors on mainnet best-effort (Phase 3, switched on 2026-11-30)", () => {
     const value = env.get(MAINNET_ANCHORING_ENV)!.replace(/^["']|["']$/g, "");
     expect(anchoringMode({ [MAINNET_ANCHORING_ENV]: value })).toBe("best-effort");
   });
