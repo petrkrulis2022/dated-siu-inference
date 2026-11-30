@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PriceSnapshot, Print, RunRecord } from "@touchstone/sdk";
-import type { ClassCostsFile } from "@touchstone/print";
+import { printBodyHashHex, type ClassCostsFile } from "@touchstone/print";
 import { buildQuoteBody, signQuote } from "@touchstone/sdk";
 import type { createToolPaywall } from "../paywall.js";
 import type { NetworkProfile } from "../networks.js";
@@ -69,7 +69,7 @@ const classCosts = {
   version: 1,
   print_id: "2026-08-14",
   date: "2026-08-14",
-  print_body_hash: `0x${"ee".repeat(32)}`,
+  print_body_hash: printBodyHashHex(print),
   price_snapshot_ref: "snap-1.json",
   class_weights: { T1: "0.50", T2: "0.30", T3: "0.20" },
   task_classes: { T1: "structured extraction", T2: "long-context lookup", T3: "code" },

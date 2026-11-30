@@ -1,8 +1,7 @@
-import type { Print, PriceSnapshot, RunRecord } from "@touchstone/sdk";
-import { D, computeClassCost, printBodyHashHex, type TaskClass } from "@touchstone/print";
+import type { Print } from "@touchstone/sdk";
+import { D, printBodyHashHex, type ClassCostsFile, type TaskClass } from "@touchstone/print";
 
 type ExchangeRateRow = Print["exchange_rate_table"][number];
-type PriceEntry = PriceSnapshot["entries"][number];
 
 export interface GetQuoteInput {
   task_class: string;
@@ -29,24 +28,22 @@ export const TASK_CLASSES = new Set<string>(["T1", "T2", "T3"]);
 /**
  * get_quote(task_class, model) — build1-spec.md §9: "SIU price, exchange rate, index refs."
  *
- * `Print.exchange_rate_table`/`basket_costs` are whole-basket aggregates; there is no published
- * per-class figure. `siu_per_call` is derived, not invented: `@touchstone/print`'s `computeClassCost`
- * — the same function that builds the print itself — run fresh against the print's own
- * referenced run records for this (task_class, model), divided by the model's own published
- * `usd_per_siu` (one call's cost as a fraction of one SIU — methodology.md §10.1: one SIU is
- * already the index-weighted cost of one representative task, never the full basket).
+ * `usd_per_call` is the print's own class cost for this model and task class, read from the class-cost
+ * file the print pipeline writes beside the print (data/runs/<print_id>/class-costs.json, priced
+ * exactly as the print priced its runs: the billed cost where a response reports one, cached tokens
+ * counted once, rules-2026-11-21). This tool has no pricing code of its own, so it can never disagree
+ * with the print (owner's decision, 2026-11-30). Until then it recomputed the class cost from list
+ * prices, which overstated it for providers that report what they billed: on the 2026-11-30 print,
+ * grok-4.6 T3 by 56.3% (0.0047964 against the print's 0.0030684).
  *
- * Takes already-loaded `print`, `snapshot`, and every run record for `input.model` (server.ts
- * loads them from `data/`, including the empty-directory case) — this function is pure
- * computation, testable without a filesystem. `data/runs/<print_id>/` is empty until a real
- * harness run has executed, so an empty `modelRunRecords` throws an honest "no run records"
- * error rather than fabricate a number — the same gap already flagged after P7/P9, not new here.
+ * `siu_per_call` is that cost divided by the model's own published `usd_per_siu` (one call's cost as
+ * a fraction of one SIU, methodology.md §10.1). A print without a class-cost file (one from before
+ * the file existed) gets a plain error rather than a figure from any other source.
  */
 export function getQuoteTool(
   input: GetQuoteInput,
   print: Print,
-  snapshot: PriceSnapshot,
-  modelRunRecords: RunRecord[],
+  classCosts: ClassCostsFile | undefined,
 ): GetQuoteOutput {
   if (!TASK_CLASSES.has(input.task_class)) {
     throw new Error(`Unknown task_class "${input.task_class}". Expected one of T1, T2, T3.`);
@@ -60,40 +57,36 @@ export function getQuoteTool(
     );
   }
 
-  const priceEntry = snapshot.entries.find((e: PriceEntry) => e.model_id === input.model);
-  if (!priceEntry) {
+  if (!classCosts) {
     throw new Error(
-      `Model "${input.model}" has no price in the snapshot print ${print.print_id} referenced (${print.price_snapshot_ref}).`,
+      `Print ${print.print_id} has no class-cost file (data/runs/${print.print_id}/class-costs.json). ` +
+        "get_quote states only the print's own class cost, and this print predates that file.",
+    );
+  }
+  const printHash = printBodyHashHex(print);
+  if (classCosts.print_id !== print.print_id || classCosts.print_body_hash !== printHash) {
+    throw new Error(
+      `The class-cost file for print ${print.print_id} does not belong to that print ` +
+        `(file print ${classCosts.print_id}, body hash ${classCosts.print_body_hash}).`,
     );
   }
 
-  const classRecords = modelRunRecords.filter(
-    (r) => r.task_class === (input.task_class as TaskClass),
-  );
-
-  const classCost = computeClassCost(classRecords, {
-    price_in_usd_per_1m: priceEntry.price_in_usd_per_1m,
-    price_out_usd_per_1m: priceEntry.price_out_usd_per_1m,
-  });
-
-  if (classCost.cost === undefined) {
+  const entry = classCosts.models.find((m) => m.model_id === input.model)?.classes[
+    input.task_class as TaskClass
+  ];
+  if (entry?.class_cost_usd === undefined) {
     throw new Error(
-      `No priced ${input.task_class} run records for "${input.model}" against print ` +
-        `${print.print_id}: ${classCost.undefinedReason ?? "no run records"}.`,
+      `No class cost for "${input.model}" on ${input.task_class} in print ${print.print_id}` +
+        (entry?.undefined_reason ? `: ${entry.undefined_reason}.` : "."),
     );
   }
-
-  const siuPerCall = classCost.cost.dividedBy(new D(row.usd_per_siu));
 
   return {
-    siu_per_call: siuPerCall.toString(),
-    // classCost.cost is already the USD cost of this exact call — siuPerCall is only that same
-    // value re-expressed in SIU terms (divided by usd_per_siu), so this is the un-divided figure
-    // itself, not a second computation that could round differently from the SIU one above.
-    usd_per_call: classCost.cost.toString(),
+    siu_per_call: new D(entry.class_cost_usd).dividedBy(new D(row.usd_per_siu)).toString(),
+    usd_per_call: entry.class_cost_usd,
     usd_per_siu: row.usd_per_siu,
     index_version: print.version,
     print_id: print.print_id,
-    print_hash: printBodyHashHex(print),
+    print_hash: printHash,
   };
 }

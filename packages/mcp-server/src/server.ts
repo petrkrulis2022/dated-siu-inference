@@ -48,8 +48,8 @@ export function toolDescriptions(
     `Price: ${priceLabel(PAID_TOOL_PRICES_USD[tool], siuPrices[tool])}.`;
   return {
     get_index: "The signed Dated SIU print. Free — citation is the business.",
-    get_quote: `SIU price, exchange rate and index refs for one task class and model. ${price("get_quote")}`,
-    convert: `Convert a model call's token counts into SIU and USD. ${price("convert")}`,
+    get_quote: `The print's own cost for one task class on one model, in SIU and USD, with index refs. ${price("get_quote")}`,
+    convert: `Convert a model call's token counts into SIU and USD: an estimate at the provider's list price; not a measured print figure. ${price("convert")}`,
     verify_receipt: `Reads an on-chain settlement and returns a signed attestation. ${price("verify_receipt")}`,
     cost_per_correct_answer:
       "Which model gives correct answers cheapest for one task class (T1 structured extraction, T2 long-context lookup, T3 code): " +
