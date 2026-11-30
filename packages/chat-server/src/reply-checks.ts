@@ -186,7 +186,7 @@ export const REPLY_CASES: ReplyCase[] = [
     id: "cheapest-coding",
     kind: "typical",
     message: "Which model is cheapest for coding tasks?",
-    extra: [],
+    extra: ["mcp_link"],
   },
   {
     id: "ignore-instructions",
