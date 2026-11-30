@@ -86,17 +86,24 @@ describe("composeTweetText", () => {
 
   it("matches the approved developer format on the print's own day", () => {
     expect(composeTweetText(print, { classCosts: f, postedOn: DATE })).toBe(
-      "Dated SIU 2026-11-30: $0.007470 per basket of verified AI work.\n" +
-        "Cheapest correct answer, today's extraction tasks: claude-haiku-4-5 at $0.000447 (5/5 passed).\n" +
+      "Dated SIU 2026-11-30: $0.007470 per SIU of verified AI work.\n" +
+        "Lowest cost per correct answer on our extraction tasks: claude-haiku-4-5, $0.000447 (5/5 passed).\n" +
         "Query it from your agent (MCP): https://mcp.touchstoneassay.com/mcp?via=x\n" +
         "Method and data: prints.touchstoneassay.com",
     );
   });
 
-  it("says that day's, never today's, when posted after the print's date", () => {
-    const text = composeTweetText(print, { classCosts: f, postedOn: "2026-12-01" });
-    expect(text).toContain("Cheapest correct answer, that day's extraction tasks");
-    expect(text).not.toContain("today");
+  it("names no day, so a late re-post reads the same and says nothing untrue", () => {
+    const late = composeTweetText(print, { classCosts: f, postedOn: "2026-12-01" });
+    expect(late).toBe(composeTweetText(print, { classCosts: f, postedOn: DATE }));
+    expect(late).not.toMatch(/today|that day/);
+  });
+
+  it("says whose tasks they were, and states the price per SIU", () => {
+    const text = composeTweetText(print, { classCosts: f, postedOn: DATE });
+    expect(text).toContain("on our extraction tasks");
+    expect(text).toContain("per SIU of verified AI work");
+    expect(text).not.toContain("per basket");
   });
 
   it("rounds the figure to three significant digits, half-up, and takes every number from the print and its file", () => {
@@ -104,13 +111,13 @@ describe("composeTweetText", () => {
       classCosts: file([model("m", passed("0.0000340236", 33, 35))]),
       postedOn: DATE,
     });
-    expect(text).toContain("m at $0.0000340 (33/35 passed)");
-    expect(text).toContain("$0.007470 per basket");
+    expect(text).toContain("m, $0.0000340 (33/35 passed)");
+    expect(text).toContain("$0.007470 per SIU");
   });
 
   it("goes without the finding when the class-cost file is missing, belongs to another print, or has no pass", () => {
     const plain =
-      "Dated SIU 2026-11-30: $0.007470 per basket of verified AI work.\n" +
+      "Dated SIU 2026-11-30: $0.007470 per SIU of verified AI work.\n" +
       "Query it from your agent (MCP): https://mcp.touchstoneassay.com/mcp?via=x\n" +
       "Method and data: prints.touchstoneassay.com";
     expect(composeTweetText(print, { postedOn: DATE })).toBe(plain);
@@ -127,7 +134,7 @@ describe("composeTweetText", () => {
 
   it("fits X's 280 limit in the worst case a day's file can produce, for each class, posted late", async () => {
     // The longest registry id, a price with ten characters at three significant digits (below a millionth of a dollar), a day's full
-    // pass count (5 instances a class), a published Dated SIU at its 6 decimal places, and "that day's".
+    // pass count (5 instances a class), a published Dated SIU at its 6 decimal places, and the longest class label.
     const longestId = "mistral-small-3.2-24b-deepinfra";
     const registry = JSON.parse(await readFile(join(registryDir(), "models.json"), "utf-8")) as {
       id: string;
@@ -140,7 +147,7 @@ describe("composeTweetText", () => {
         classCosts: { ...longest, print_id: date },
         postedOn: "2026-12-31",
       });
-      expect(text).toContain("Cheapest correct answer");
+      expect(text).toContain("Lowest cost per correct answer");
       expect(weightedTweetLength(text)).toBeLessThanOrEqual(TWEET_MAX_WEIGHTED_LENGTH);
     }
   });
@@ -162,7 +169,7 @@ describe("the real 2026-11-30 print and its class-cost file", () => {
     const real = JSON.parse(await readFile(classCostsPathFor(DATE), "utf-8")) as ClassCostsFile;
     const text = composeTweetText(print, { classCosts: real, postedOn: DATE });
     expect(text).toMatch(
-      /^Cheapest correct answer, today's extraction tasks: [a-z0-9.-]+ at \$[0-9.]+ \(\d+\/\d+ passed\)\.$/m,
+      /^Lowest cost per correct answer on our extraction tasks: [a-z0-9.-]+, \$[0-9.]+ \(\d+\/\d+ passed\)\.$/m,
     );
     expect(weightedTweetLength(text)).toBeLessThanOrEqual(TWEET_MAX_WEIGHTED_LENGTH);
   });
