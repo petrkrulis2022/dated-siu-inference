@@ -96,7 +96,7 @@ export function weightedTweetLength(text: string): number {
 export interface TweetOptions {
   /** The print's class-cost file (data/runs/<print_id>/class-costs.json). Missing, or for another print: the tweet goes without the finding. */
   classCosts?: ClassCostsFile;
-  /** The UTC date the tweet is posted. Only a same-day post may say "today" (a late re-post says "that day"). */
+  /** The UTC date the tweet is posted. The text no longer depends on it (it names no day since 2026-11-30); kept for callers. */
   postedOn: string;
 }
 
@@ -104,7 +104,8 @@ export function composeTweetText(
   print: Pick<Print, "print_id" | "date" | "dated_siu">,
   options: TweetOptions,
 ): string {
-  const head = `Dated SIU ${print.date}: $${print.dated_siu} per basket of verified AI work.`;
+  // "per SIU", as the print, the chat and every public page say (owner's wording, 2026-11-30).
+  const head = `Dated SIU ${print.date}: $${print.dated_siu} per SIU of verified AI work.`;
   const tail = [
     `Query it from your agent (MCP): ${TWEET_MCP_URL}`,
     `Method and data: ${TWEET_SITE}`,
@@ -117,10 +118,11 @@ export function composeTweetText(
       ? cheapestCorrectAnswer(file, taskClass)
       : undefined;
   if (finding !== undefined) {
-    const day = options.postedOn === print.date ? "today's" : "that day's";
+    // "our ... tasks": the figure is on Touchstone's own benchmark tasks, not the reader's (the tool's own caveat), so it never reads as a
+    // general verdict on the model. It names no day, so a late re-post says nothing untrue (owner's wording, 2026-11-30).
     const line =
-      `Cheapest correct answer, ${day} ${TWEET_CLASS_LABELS[taskClass]} tasks: ${finding.modelId} ` +
-      `at $${dollars(finding.allInCostPerPassUsd)} (${finding.passingInstances}/${finding.instances} passed).`;
+      `Lowest cost per correct answer on our ${TWEET_CLASS_LABELS[taskClass]} tasks: ${finding.modelId}, ` +
+      `$${dollars(finding.allInCostPerPassUsd)} (${finding.passingInstances}/${finding.instances} passed).`;
     const withFinding = [head, line, ...tail].join("\n");
     // Never post a tweet X would refuse: a finding that does not fit is left out, never shortened.
     if (weightedTweetLength(withFinding) <= TWEET_MAX_WEIGHTED_LENGTH) return withFinding;
