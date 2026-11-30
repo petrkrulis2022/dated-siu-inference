@@ -1,11 +1,11 @@
+import { DATED_SIU_PHRASE } from "@touchstone/print";
 import { describe, expect, it, vi } from "vitest";
 import type { NextFunction, Request, Response } from "express";
 import {
   createDispatcher,
   extractToolCallArguments,
   extractToolCallName,
-  TOOL_PRICES,
-} from "./paywall.js";
+  TOOL_PRICES, PAYMENT_DESCRIPTION } from "./paywall.js";
 import { toolArgumentsAreValid } from "./tools/schemas.js";
 import { buildQuoteBody, signQuote } from "@touchstone/sdk";
 
@@ -185,5 +185,13 @@ describe("createDispatcher", () => {
     dispatch(req, res, next);
     expect(rejecting).toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe("PAYMENT_DESCRIPTION (what x402 explorers show for every paid route)", () => {
+  it("is public copy in the listings' words, with no internal reference", () => {
+    expect(PAYMENT_DESCRIPTION).toContain(DATED_SIU_PHRASE);
+    expect(PAYMENT_DESCRIPTION).toMatch(/^Touchstone Assay: Dated SIU, /);
+    expect(PAYMENT_DESCRIPTION).not.toMatch(/build1-spec|§/);
   });
 });

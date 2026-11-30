@@ -251,7 +251,8 @@ app.post("/mcp", async (c) => {
   return reply;
 });
 
-// The REST door to the same four tools (/v1/index, /v1/quote, /v1/convert, /v1/verify-receipt) and
+// The REST door to the same five tools (/v1/index, /v1/quote, /v1/convert, /v1/cost-per-correct-answer,
+// /v1/verify-receipt) and
 // its OpenAPI document (/openapi.json): plain HTTP routes that answer 402 on their own URL, which is
 // what an x402 marketplace lists and probes. Same tool glue, same paywall, same settlement log as
 // the MCP route above — see ./rest.ts.

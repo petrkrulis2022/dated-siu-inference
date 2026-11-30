@@ -7,7 +7,7 @@ import {
   type SelfSettler,
 } from "./self-settled.js";
 import { toolArgumentsAreValid } from "./tools/schemas.js";
-import { PAID_TOOL_PRICES_USD } from "@touchstone/print";
+import { DATED_SIU_PHRASE, PAID_TOOL_PRICES_USD } from "@touchstone/print";
 import { withSiuPrice, type SiuPricing } from "./siu-price-402.js";
 
 /**
@@ -109,6 +109,14 @@ export function createDispatcher(
 }
 
 /**
+ * The description every 402 challenge carries (x402 `resource.description`): what x402 explorers such
+ * as x402scan show for each paid route, so it is public copy in the listings' own words. Until
+ * 2026-11-30 it read "Touchstone Assay — Dated SIU pricing tools (build1-spec.md §9)", an internal
+ * reference that x402scan displayed as is.
+ */
+export const PAYMENT_DESCRIPTION = `Touchstone Assay: Dated SIU, ${DATED_SIU_PHRASE}. Quotes, conversions and cost per correct answer by model, paid per call in USDC.`;
+
+/**
  * `argumentsAreValid` defaults to the tools' own schemas (./tools/schemas.ts), so an MCP call that
  * would be rejected goes through unpaid. The REST routes (./workers/rest.ts) pass `() => true`: they
  * do that check themselves, and only once a payment is attached, because a marketplace's checker
@@ -124,7 +132,7 @@ export function createToolPaywall(
     networks: options.networks,
     facilitatorUrl: options.facilitatorUrl,
     headers: options.headers,
-    description: "Touchstone Assay — Dated SIU pricing tools (build1-spec.md §9)",
+    description: PAYMENT_DESCRIPTION,
   });
 
   const circle = (price: string) => gateway.require(price) as ToolMiddleware;

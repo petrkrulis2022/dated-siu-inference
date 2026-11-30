@@ -6,6 +6,14 @@ import { SUPPORTED_VERIFY_RECEIPT_CHAINS } from "../tools/verify-receipt.js";
 import { DEFAULT_WINDOW_DAYS, WINDOW_DAYS_ALLOWED } from "../tools/cost-per-correct-answer.js";
 import type { ToolName } from "../tools/run.js";
 
+/** What SIU stands for and what it is not, for agents that read only this document (owner's decision, 2026-11-30). */
+export const SIU_DEFINITION =
+  "SIU (Standard Inference Unit): one fixed basket of benchmark AI tasks, completed to a set quality bar. " +
+  "It is a measurement and data publication, not a currency or a token.";
+
+/** The public contact address in the OpenAPI document (owner's decision, 2026-11-30). */
+export const CONTACT_EMAIL = "contact@touchstoneassay.com";
+
 export type OpenApiDocument = Record<string, unknown>;
 
 type Schema = Record<string, unknown>;
@@ -83,18 +91,30 @@ const OUTPUT_SCHEMAS: Record<ToolName, Schema> = {
       window_days: { type: "integer", description: "Printed days pooled." },
       prints: {
         type: "array",
-        description: "The prints pooled: id, date, signed body hash, and the repository paths of the print and its class-cost file.",
+        description:
+          "The prints pooled: id, date, signed body hash, and the repository paths of the print and its class-cost file.",
         items: { type: "object", additionalProperties: true },
       },
-      days_without_data: { type: "array", items: { type: "string" }, description: "Printed days in the window with no class-cost file." },
-      siu_rate: object({ print_id: str("The latest print."), usd_per_siu: str("Its Dated SIU, USD per SIU.") }, ["print_id", "usd_per_siu"]),
+      days_without_data: {
+        type: "array",
+        items: { type: "string" },
+        description: "Printed days in the window with no class-cost file.",
+      },
+      siu_rate: object(
+        { print_id: str("The latest print."), usd_per_siu: str("Its Dated SIU, USD per SIU.") },
+        ["print_id", "usd_per_siu"],
+      ),
       rows: {
         type: "array",
         description:
           "One row per model, ranked by all_in_cost_per_pass_usd: days_measured, instances, passing_instances, pass_rate, attempts, class_cost_usd/_siu, all_in_cost_per_pass_usd/_siu, median_latency_ms, and a note when a figure is missing.",
         items: { type: "object", additionalProperties: true },
       },
-      caveats: { type: "array", items: { type: "string" }, description: "What the numbers are and are not." },
+      caveats: {
+        type: "array",
+        items: { type: "string" },
+        description: "What the numbers are and are not.",
+      },
     },
     ["task_class", "window_days", "prints", "siu_rate", "rows", "caveats"],
   ),
@@ -282,6 +302,9 @@ export function buildOpenApi(options: {
             schema: { type: "string" },
           },
         ],
+        // Free: no security, so x402 explorers know not to expect a 402 here (x402scan's discovery
+        // spec, docs/DISCOVERY.md: "If these endpoints are free, add "security": [] ").
+        security: [],
         responses: {
           "200": { description: "The print.", content: jsonContent(OUTPUT_SCHEMAS.get_index) },
           "404": { description: "No such print.", content: jsonContent(ERROR_SCHEMA) },
@@ -392,13 +415,36 @@ export function buildOpenApi(options: {
     };
   }
 
+  // x402scan's OpenAPI-first discovery (github.com/Merit-Systems/x402scan, docs/DISCOVERY.md) reads
+  // each paid operation's price from `x-payment-info`; it is the same figure as `x-price-usd`, which
+  // stays for the readers that already use it.
+  for (const operations of Object.values(paths) as Record<string, Record<string, unknown>>[]) {
+    for (const operation of Object.values(operations)) {
+      const amount = operation["x-price-usd"];
+      if (typeof amount === "string" && amount !== "") {
+        operation["x-payment-info"] = {
+          protocols: ["x402"],
+          price: { mode: "fixed", currency: "USD", amount },
+        };
+      }
+    }
+  }
+
   return {
     openapi: "3.1.0",
     info: {
       title: "Touchstone Assay: Dated SIU",
       version: "1.0.0",
+      // A public address for agents and for x402 explorers' ownership check (owner's decision, 2026-11-30).
+      contact: {
+        name: "Touchstone Assay",
+        email: CONTACT_EMAIL,
+        url: "https://touchstoneassay.com",
+      },
       description:
         `Touchstone Assay publishes Dated SIU, ${DATED_SIU_PHRASE}, as a signed daily print. ` +
+        // Spelled out because agents reading this guessed "Standard Intelligence Unit" (x402scan, 2026-11-30).
+        `${SIU_DEFINITION} ` +
         "GET /v1/index returns the print and is free. The other routes are paid per call in USDC over x402: until a payment is attached they answer HTTP 402 with the price and the networks accepted. " +
         "The same five tools are also served over MCP at /mcp.",
       "x-touchstone-networks": networks,

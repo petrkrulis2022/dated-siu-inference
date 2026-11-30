@@ -95,7 +95,11 @@ function queryArgs(tool: ToolName, query: Record<string, string>): Record<string
     case "cost_per_correct_answer": {
       const args = pick(query, ["task_class"]);
       if (query.window_days !== undefined) args.window_days = tokenCount(query.window_days);
-      if (query.models !== undefined) args.models = query.models.split(",").map((m) => m.trim()).filter((m) => m !== "");
+      if (query.models !== undefined)
+        args.models = query.models
+          .split(",")
+          .map((m) => m.trim())
+          .filter((m) => m !== "");
       return args;
     }
   }
@@ -189,7 +193,14 @@ async function serve<E extends object>(
     const challenge = shim.getResult();
     const status = challenge?.status ?? 402;
     if (status === 402) {
-      d.recordChallenge?.(c.env, c.executionCtx, tool, profile, siuPricedFrom(shim.req) ?? false, channel);
+      d.recordChallenge?.(
+        c.env,
+        c.executionCtx,
+        tool,
+        profile,
+        siuPricedFrom(shim.req) ?? false,
+        channel,
+      );
     }
     return new Response(challenge?.body ?? "", {
       status,
@@ -236,7 +247,12 @@ export function createRestApp<E extends object>(d: RestDeps<E>): Hono<{ Bindings
   app.get("/v1/cost-per-correct-answer", (c) =>
     serve(d, c, "cost_per_correct_answer", queryArgs("cost_per_correct_answer", c.req.query())),
   );
-  app.post("/v1/cost-per-correct-answer", async (c) => serve(d, c, "cost_per_correct_answer", await bodyArgs(c)));
+  app.post("/v1/cost-per-correct-answer", async (c) =>
+    serve(d, c, "cost_per_correct_answer", await bodyArgs(c)),
+  );
+
+  // An icon at the API root, which x402 explorers show beside the listing: the prints site's own.
+  app.get("/favicon.ico", (c) => c.redirect(FAVICON_URL, 301));
 
   app.get("/openapi.json", async (c) => {
     const profile = await d.profileFor(c.env);
@@ -246,3 +262,6 @@ export function createRestApp<E extends object>(d: RestDeps<E>): Hono<{ Bindings
 
   return app;
 }
+
+/** Where /favicon.ico points: the prints site's icon (site/static/favicon.png). */
+export const FAVICON_URL = "https://prints.touchstoneassay.com/favicon.png";
