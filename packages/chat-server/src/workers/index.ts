@@ -1,35 +1,41 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { callClaude } from "../anthropic-client.js";
 import {
-  type AnthropicContentBlock,
-  type AnthropicMessage,
-  callClaude,
-  extractText,
-  extractToolUses,
-} from "../anthropic-client.js";
+  isClosingAnswer,
+  shouldAskClosingQuestion,
+  withClosingQuestion,
+} from "../closing-question.js";
 import {
+  countClosingInWeek,
   countDeclinedPaidCalls,
   countUnansweredInWeek,
+  countVisitorMessages,
   deleteOldConversations,
   ensureConversation,
-  getLatestWeeklyDigest,
+  getConversation,
   getRecentMessages,
-  getTodayCounts,
   getWeekUserMessages,
   insertWeeklyDigest,
+  markClosingAnswered,
   markStaleConversationsUnanswered,
   recordMessage,
   touchConversation,
 } from "../db.js";
 import { clusterCommonQuestions, findUnmetAsks } from "../digest.js";
+import { CACHE_SECONDS, runHealthChecks, type HealthReport } from "../health.js";
 import { looksLikeIndexQuestion, summarizeIndexWithoutLlm } from "../index-question.js";
 import { fetchLiveIndex } from "../mcp-client.js";
-import { callCostUsd, PER_TURN_RESERVATION_USD } from "../pricing.js";
-import { bumpSessionUsage, checkAndBumpIpNewSessionLimit, checkSessionCap, hashIp } from "../rate-limit.js";
-import { getConversation } from "../db.js";
-import { isValidSessionId } from "../session-id.js";
 import { stripSensitive } from "../pii.js";
-import { buildSystemPrompt, CHAT_TOOLS } from "../system-prompt.js";
+import { callCostUsd, PER_TURN_RESERVATION_USD } from "../pricing.js";
+import {
+  bumpSessionUsage,
+  checkAndBumpIpNewSessionLimit,
+  checkSessionCap,
+  hashIp,
+} from "../rate-limit.js";
+import { isValidSessionId } from "../session-id.js";
+import { runTurn } from "../turn.js";
 import { classifyVisitor } from "../visitor-type.js";
 import { WIDGET_JS } from "../widget.js";
 
@@ -39,11 +45,14 @@ export { ChatBudgetTracker } from "./chat-budget-tracker.js";
 // types`, hand-patched for ANTHROPIC_API_KEY — see that file's own doc comment), matching the
 // convention already established in packages/mcp-server/src/workers/mcp-agent.ts.
 
-const ALLOWED_ORIGINS = new Set(["https://prints.touchstoneassay.com", "https://console.touchstoneassay.com"]);
+const ALLOWED_ORIGINS = new Set([
+  "https://prints.touchstoneassay.com",
+  "https://console.touchstoneassay.com",
+]);
 const MAX_MESSAGE_LENGTH = 2000;
-const MAX_TOOL_ROUNDS = 3;
 const HISTORY_LIMIT = 20;
 const BUDGET_TRACKER_NAME = "global";
+const HEALTH_CACHE_KEY = "health:v1";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -68,7 +77,12 @@ interface ChatRequestBody {
 
 app.post("/chat", async (c) => {
   const body = (await c.req.json().catch(() => null)) as ChatRequestBody | null;
-  if (!body || !isValidSessionId(body.sessionId) || typeof body.message !== "string" || !body.message.trim()) {
+  if (
+    !body ||
+    !isValidSessionId(body.sessionId) ||
+    typeof body.message !== "string" ||
+    !body.message.trim()
+  ) {
     return c.json({ error: "invalid request" }, 400);
   }
   const sessionId = body.sessionId;
@@ -78,7 +92,11 @@ app.post("/chat", async (c) => {
   const ipHash = await hashIp(ip);
   const userAgent = c.req.header("User-Agent") ?? null;
   const originOrReferer = c.req.header("Origin") ?? c.req.header("Referer") ?? null;
-  const visitorType = classifyVisitor({ userAgent, originOrReferer, expectedOrigin: c.env.SITE_URL });
+  const visitorType = classifyVisitor({
+    userAgent,
+    originOrReferer,
+    expectedOrigin: c.env.SITE_URL,
+  });
 
   const existing = await getConversation(c.env.CHAT_DB, sessionId);
   const now = new Date();
@@ -86,129 +104,167 @@ app.post("/chat", async (c) => {
   if (!existing) {
     const ipCheck = await checkAndBumpIpNewSessionLimit(c.env.CHAT_LIMITS, ipHash, now);
     if (!ipCheck.allowed) {
-      return c.json({ error: "Too many new conversations from this network in the last hour. Try again later." }, 429);
+      return c.json(
+        {
+          error: "Too many new conversations from this network in the last hour. Try again later.",
+        },
+        429,
+      );
     }
   }
 
   const sessionCheck = await checkSessionCap(c.env.CHAT_LIMITS, sessionId);
   if (!sessionCheck.allowed) {
     return c.json(
-      { reply: "This conversation has reached its message limit — refresh the page to start a new one." },
+      {
+        reply:
+          "This conversation has reached its message limit — refresh the page to start a new one.",
+      },
       429,
     );
   }
 
   await ensureConversation(c.env.CHAT_DB, sessionId, visitorType, ipHash, now.toISOString());
-  await recordMessage(c.env.CHAT_DB, sessionId, "user", stripSensitive(message), now.toISOString());
+  const answersClosingQuestion = isClosingAnswer(existing);
+  await recordMessage(
+    c.env.CHAT_DB,
+    sessionId,
+    "user",
+    stripSensitive(message),
+    now.toISOString(),
+    {
+      kind: answersClosingQuestion ? "closing_answer" : "message",
+    },
+  );
+  if (answersClosingQuestion) await markClosingAnswered(c.env.CHAT_DB, sessionId);
 
   const budgetStub = c.env.CHAT_BUDGET.get(c.env.CHAT_BUDGET.idFromName(BUDGET_TRACKER_NAME));
-  const reservation = await budgetStub.reserve(PER_TURN_RESERVATION_USD, c.env.CHAT_DAILY_CEILING_USD);
+  const reservation = await budgetStub.reserve(
+    PER_TURN_RESERVATION_USD,
+    c.env.CHAT_DAILY_CEILING_USD,
+  );
 
   if (!reservation.allowed) {
-    const reply = await budgetExhaustedReply(c.env.MCP_SERVER_URL, message);
-    await finishTurn(c.env.CHAT_DB, sessionId, reply, false);
+    const reply = await indexOnlyReply(
+      c.env.MCP_SERVER_URL,
+      message,
+      "Today's chat budget has been reached.",
+    );
+    await finishTurn(c.env.CHAT_DB, sessionId, reply, {});
     return c.json({ reply }, 200);
   }
 
   const history = await getRecentMessages(c.env.CHAT_DB, sessionId, HISTORY_LIMIT);
-  const workingMessages: AnthropicMessage[] = history.map((m) => ({ role: m.role, content: m.content }));
-
-  let quoteOffered = false;
-  let totalInputTokens = 0;
-  let totalOutputTokens = 0;
-  let finalText = "";
-
-  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    const response = await callClaude(
-      c.env.ANTHROPIC_API_KEY,
-      c.env.CHAT_MODEL,
-      buildSystemPrompt(c.env.SITE_URL),
-      workingMessages,
-      CHAT_TOOLS,
+  let turn;
+  try {
+    turn = await runTurn(
+      history.map((m) => ({ role: m.role, content: m.content })),
+      {
+        callClaude: (system, messages, tools) =>
+          callClaude(c.env.ANTHROPIC_API_KEY, c.env.CHAT_MODEL, system, messages, tools),
+        fetchIndex: () => fetchLiveIndex(c.env.MCP_SERVER_URL),
+        siteUrl: c.env.SITE_URL,
+        mcpServerUrl: c.env.MCP_SERVER_URL,
+      },
     );
-    totalInputTokens += response.usage.input_tokens;
-    totalOutputTokens += response.usage.output_tokens;
-    finalText = extractText(response);
-
-    const toolUses = extractToolUses(response);
-    if (response.stop_reason !== "tool_use" || toolUses.length === 0) break;
-
-    workingMessages.push({ role: "assistant", content: response.content });
-    const toolResults: AnthropicContentBlock[] = [];
-    for (const use of toolUses) {
-      if (use.name === "get_index") {
-        try {
-          const index = await fetchLiveIndex(c.env.MCP_SERVER_URL);
-          toolResults.push({ type: "tool_result", tool_use_id: use.id, content: JSON.stringify(index) });
-        } catch {
-          toolResults.push({
-            type: "tool_result",
-            tool_use_id: use.id,
-            content: "The live get_index lookup failed. Tell the visitor the lookup failed right now rather than stating any value.",
-          });
-        }
-      } else {
-        quoteOffered = true;
-        toolResults.push({
-          type: "tool_result",
-          tool_use_id: use.id,
-          content: `${use.name} cannot be executed here — it is a paid MCP tool. Tell the visitor to use the public MCP server (${c.env.MCP_SERVER_URL}) directly, listed at ${c.env.SITE_URL}/for-agents, to get a real one.`,
-        });
-      }
-    }
-    workingMessages.push({ role: "user", content: toolResults });
+  } catch (e) {
+    // The model could not answer (its key's credit, an outage, a rate limit). The visitor gets a
+    // useful reply instead of a bare 500, the conversation counts the error, and the daily health
+    // check (GET /health) is what tells Peter. The turn's $0.05 reservation is deliberately kept:
+    // repeated failures then use up the day's budget and stop further calls.
+    const status = (e as { status?: unknown }).status;
+    console.error(
+      `chat: the model call failed${typeof status === "number" ? ` (HTTP ${status})` : ""}`,
+    );
+    const reply = await indexOnlyReply(
+      c.env.MCP_SERVER_URL,
+      message,
+      "The assistant can't answer right now.",
+    );
+    await finishTurn(c.env.CHAT_DB, sessionId, reply, { error: true });
+    return c.json({ reply, unavailable: true }, 503);
   }
 
-  const actualCostUsd = callCostUsd({ input_tokens: totalInputTokens, output_tokens: totalOutputTokens });
-  await budgetStub.reconcile(PER_TURN_RESERVATION_USD, actualCostUsd);
-  await bumpSessionUsage(c.env.CHAT_LIMITS, sessionId, actualCostUsd);
+  const costUsd = callCostUsd({ input_tokens: turn.inputTokens, output_tokens: turn.outputTokens });
+  await budgetStub.reconcile(PER_TURN_RESERVATION_USD, costUsd);
+  await bumpSessionUsage(c.env.CHAT_LIMITS, sessionId, costUsd);
 
-  const reply = finalText.trim() || "I wasn't able to put together an answer — try rephrasing, or see the published methodology directly.";
-  await finishTurn(c.env.CHAT_DB, sessionId, reply, quoteOffered);
-  return c.json({ reply, quoteOffered }, 200);
+  let reply =
+    turn.text.trim() ||
+    "I wasn't able to put together an answer — try rephrasing, or see the published methodology directly.";
+  const askClosing = shouldAskClosingQuestion({
+    alreadyAsked: Boolean(existing?.closing_asked_at),
+    visitorMessages: await countVisitorMessages(c.env.CHAT_DB, sessionId),
+    quoteOffered: turn.quoteOffered,
+  });
+  if (askClosing) reply = withClosingQuestion(reply);
+
+  await finishTurn(c.env.CHAT_DB, sessionId, reply, {
+    quoteOffered: turn.quoteOffered,
+    closingAskedAt: askClosing ? new Date().toISOString() : undefined,
+    costUsd,
+  });
+  return c.json({ reply, quoteOffered: turn.quoteOffered }, 200);
 });
 
-async function finishTurn(db: D1Database, sessionId: string, reply: string, quoteOffered: boolean): Promise<void> {
+async function finishTurn(
+  db: D1Database,
+  sessionId: string,
+  reply: string,
+  opts: { quoteOffered?: boolean; closingAskedAt?: string; error?: boolean; costUsd?: string },
+): Promise<void> {
   const nowIso = new Date().toISOString();
-  await recordMessage(db, sessionId, "assistant", reply, nowIso);
-  await touchConversation(db, sessionId, { lastMessageAt: nowIso, quoteOffered });
+  await recordMessage(db, sessionId, "assistant", reply, nowIso, {
+    kind: opts.error ? "error" : "message",
+    costUsd: opts.costUsd,
+  });
+  await touchConversation(db, sessionId, {
+    lastMessageAt: nowIso,
+    quoteOffered: opts.quoteOffered,
+    closingAskedAt: opts.closingAskedAt,
+    error: opts.error,
+  });
 }
 
-/** The daily budget is spent — no further LLM calls today. get_index is still free and real, so
- * a plain question about the current value still gets a real, live-fetched answer. */
-async function budgetExhaustedReply(mcpServerUrl: string, message: string): Promise<string> {
+/** A reply that needs no model: get_index is free and real, so a question about the current value
+ * still gets the live, published number; anything else gets the links. Used when the day's budget
+ * is spent and when the model cannot answer. */
+async function indexOnlyReply(mcpServerUrl: string, message: string, why: string): Promise<string> {
   if (looksLikeIndexQuestion(message)) {
     try {
-      const index = await fetchLiveIndex(mcpServerUrl);
-      return summarizeIndexWithoutLlm(index);
+      return `${why} ${summarizeIndexWithoutLlm(await fetchLiveIndex(mcpServerUrl))}`;
     } catch {
-      // fall through to the plain refusal below
+      // fall through to the plain reply below
     }
   }
-  return "Today's chat budget has been reached. The published print is always available directly at prints.touchstoneassay.com — please try again tomorrow.";
+  return `${why} Today's print and how it is measured are at https://prints.touchstoneassay.com, and agents can query the MCP server at ${mcpServerUrl}. Please try again later.`;
 }
 
-app.get("/digest", async (c) => {
-  const latest = await getLatestWeeklyDigest(c.env.CHAT_DB);
-  const todayStart = new Date();
-  todayStart.setUTCHours(0, 0, 0, 0);
-  const today = await getTodayCounts(c.env.CHAT_DB, todayStart.toISOString());
-  const budgetStub = c.env.CHAT_BUDGET.get(c.env.CHAT_BUDGET.idFromName(BUDGET_TRACKER_NAME));
-  const spentToday = await budgetStub.spentToday();
+app.get("/health", async (c) => {
+  const cached = await c.env.CHAT_LIMITS.get<HealthReport>(HEALTH_CACHE_KEY, "json");
+  if (cached) return c.json(cached, cached.ok ? 200 : 503, { "cache-control": "no-store" });
 
-  return c.json({
-    latest_weekly_digest: latest
-      ? {
-          week_start: latest.week_start,
-          common_questions: JSON.parse(latest.common_questions) as string[],
-          unmet_asks: JSON.parse(latest.unmet_asks) as string[],
-          declined_paid_calls: latest.declined_paid_calls,
-          unanswered_conversations: latest.unanswered_conversations,
-          generated_at: latest.generated_at,
-        }
-      : null,
-    today: { conversations: today.conversations, messages: today.messages, spent_usd: spentToday },
+  const report = await runHealthChecks({
+    pingModel: async () => {
+      await callClaude(
+        c.env.ANTHROPIC_API_KEY,
+        c.env.CHAT_MODEL,
+        "Reply with one word.",
+        [{ role: "user", content: "ok" }],
+        [],
+        1,
+      );
+    },
+    fetchIndex: () => fetchLiveIndex(c.env.MCP_SERVER_URL),
+    pingDb: async () => {
+      await c.env.CHAT_DB.prepare("SELECT 1").first();
+    },
+    now: () => new Date(),
   });
+  await c.env.CHAT_LIMITS.put(HEALTH_CACHE_KEY, JSON.stringify(report), {
+    expirationTtl: CACHE_SECONDS,
+  });
+  return c.json(report, report.ok ? 200 : 503, { "cache-control": "no-store" });
 });
 
 export default {
@@ -233,10 +289,11 @@ async function runWeeklyDigest(env: Env): Promise<void> {
   await markStaleConversationsUnanswered(env.CHAT_DB, staleBefore);
 
   const weekMessages = await getWeekUserMessages(env.CHAT_DB, weekStart, weekEnd);
-  const [commonQuestions, declinedPaidCalls, unansweredConversations] = await Promise.all([
+  const [commonQuestions, declinedPaidCalls, unansweredConversations, closing] = await Promise.all([
     clusterCommonQuestions(env.ANTHROPIC_API_KEY, env.CHAT_MODEL, weekMessages),
     countDeclinedPaidCalls(env.CHAT_DB, weekStart, weekEnd),
     countUnansweredInWeek(env.CHAT_DB, weekStart, weekEnd),
+    countClosingInWeek(env.CHAT_DB, weekStart, weekEnd),
   ]);
   const unmetAsks = findUnmetAsks(weekMessages);
 
@@ -246,9 +303,13 @@ async function runWeeklyDigest(env: Env): Promise<void> {
     unmet_asks: JSON.stringify(unmetAsks),
     declined_paid_calls: declinedPaidCalls,
     unanswered_conversations: unansweredConversations,
+    closing_asked: closing.asked,
+    closing_answered: closing.answered,
     generated_at: now.toISOString(),
   });
 
-  const retentionCutoff = new Date(now.getTime() - RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const retentionCutoff = new Date(
+    now.getTime() - RETENTION_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
   await deleteOldConversations(env.CHAT_DB, retentionCutoff);
 }

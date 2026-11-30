@@ -15,7 +15,14 @@ export interface ConversationRow {
   quote_offered: number;
   paid_call_followed: number;
   ended_without_answer: number;
+  // migrations/0002_closing_question_errors_costs.sql
+  closing_asked_at: string | null;
+  closing_answered: number;
+  errors: number;
 }
+
+/** 'closing_answer': the visitor's reply to the closing question; 'error': the friendly reply sent when the model could not answer. */
+export type MessageKind = "message" | "closing_answer" | "error";
 
 export interface MessageRow {
   role: "user" | "assistant";
@@ -56,31 +63,60 @@ export async function recordMessage(
   role: "user" | "assistant",
   content: string,
   nowIso: string,
+  opts: { kind?: MessageKind; costUsd?: string } = {},
 ): Promise<void> {
   await db
-    .prepare("INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)")
-    .bind(sessionId, role, content, nowIso)
+    .prepare("INSERT INTO messages (session_id, role, content, created_at, kind, cost_usd) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(sessionId, role, content, nowIso, opts.kind ?? "message", opts.costUsd ?? null)
     .run();
 }
 
+/** After a reply: advances the count and time, and records what this turn did. The closing
+ * question's time is only ever set once (COALESCE keeps the first). */
 export async function touchConversation(
   db: D1Database,
   sessionId: string,
-  opts: { lastMessageAt: string; quoteOffered?: boolean },
+  opts: { lastMessageAt: string; quoteOffered?: boolean; closingAskedAt?: string; error?: boolean },
 ): Promise<void> {
-  if (opts.quoteOffered) {
-    await db
-      .prepare(
-        "UPDATE conversations SET last_message_at = ?, message_count = message_count + 1, quote_offered = 1 WHERE session_id = ?",
-      )
-      .bind(opts.lastMessageAt, sessionId)
-      .run();
-  } else {
-    await db
-      .prepare("UPDATE conversations SET last_message_at = ?, message_count = message_count + 1 WHERE session_id = ?")
-      .bind(opts.lastMessageAt, sessionId)
-      .run();
-  }
+  await db
+    .prepare(
+      `UPDATE conversations
+       SET last_message_at = ?, message_count = message_count + 1,
+           quote_offered = MAX(quote_offered, ?),
+           closing_asked_at = COALESCE(closing_asked_at, ?),
+           errors = errors + ?
+       WHERE session_id = ?`,
+    )
+    .bind(opts.lastMessageAt, opts.quoteOffered ? 1 : 0, opts.closingAskedAt ?? null, opts.error ? 1 : 0, sessionId)
+    .run();
+}
+
+export async function markClosingAnswered(db: D1Database, sessionId: string): Promise<void> {
+  await db.prepare("UPDATE conversations SET closing_answered = 1 WHERE session_id = ?").bind(sessionId).run();
+}
+
+/** Visitor messages in a conversation so far (the closing question is asked with the reply to the second). */
+export async function countVisitorMessages(db: D1Database, sessionId: string): Promise<number> {
+  const row = await db
+    .prepare("SELECT COUNT(*) AS n FROM messages WHERE session_id = ? AND role = 'user'")
+    .bind(sessionId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+/** The closing question in a week: how often it was asked, and answered. */
+export async function countClosingInWeek(
+  db: D1Database,
+  weekStartIso: string,
+  weekEndIso: string,
+): Promise<{ asked: number; answered: number }> {
+  const row = await db
+    .prepare(
+      "SELECT COUNT(*) AS asked, COALESCE(SUM(closing_answered), 0) AS answered FROM conversations WHERE closing_asked_at >= ? AND closing_asked_at < ?",
+    )
+    .bind(weekStartIso, weekEndIso)
+    .first<{ asked: number; answered: number }>();
+  return { asked: row?.asked ?? 0, answered: row?.answered ?? 0 };
 }
 
 /** Chronological order (oldest first) — the shape the Anthropic Messages API expects. */
@@ -92,20 +128,8 @@ export async function getRecentMessages(db: D1Database, sessionId: string, limit
   return results.reverse();
 }
 
-export async function getTodayCounts(
-  db: D1Database,
-  todayStartIso: string,
-): Promise<{ conversations: number; messages: number }> {
-  const convRow = await db
-    .prepare("SELECT COUNT(*) as n FROM conversations WHERE last_message_at >= ?")
-    .bind(todayStartIso)
-    .first<{ n: number }>();
-  const msgRow = await db
-    .prepare("SELECT COUNT(*) as n FROM messages WHERE created_at >= ?")
-    .bind(todayStartIso)
-    .first<{ n: number }>();
-  return { conversations: convRow?.n ?? 0, messages: msgRow?.n ?? 0 };
-}
+// The digest is read by the console (packages/console/worker, behind Cloudflare Access) and the
+// local transcript viewer, straight from this database; this Worker no longer serves it publicly.
 
 export interface WeeklyDigestRow {
   week_start: string;
@@ -113,26 +137,23 @@ export interface WeeklyDigestRow {
   unmet_asks: string;
   declined_paid_calls: number;
   unanswered_conversations: number;
+  closing_asked: number;
+  closing_answered: number;
   generated_at: string;
-}
-
-export async function getLatestWeeklyDigest(db: D1Database): Promise<WeeklyDigestRow | null> {
-  const row = await db
-    .prepare("SELECT * FROM weekly_digests ORDER BY week_start DESC LIMIT 1")
-    .first<WeeklyDigestRow>();
-  return row ?? null;
 }
 
 export async function insertWeeklyDigest(db: D1Database, row: WeeklyDigestRow): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO weekly_digests (week_start, common_questions, unmet_asks, declined_paid_calls, unanswered_conversations, generated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO weekly_digests (week_start, common_questions, unmet_asks, declined_paid_calls, unanswered_conversations, closing_asked, closing_answered, generated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(week_start) DO UPDATE SET
          common_questions = excluded.common_questions,
          unmet_asks = excluded.unmet_asks,
          declined_paid_calls = excluded.declined_paid_calls,
          unanswered_conversations = excluded.unanswered_conversations,
+         closing_asked = excluded.closing_asked,
+         closing_answered = excluded.closing_answered,
          generated_at = excluded.generated_at`,
     )
     .bind(
@@ -141,6 +162,8 @@ export async function insertWeeklyDigest(db: D1Database, row: WeeklyDigestRow): 
       row.unmet_asks,
       row.declined_paid_calls,
       row.unanswered_conversations,
+      row.closing_asked,
+      row.closing_answered,
       row.generated_at,
     )
     .run();

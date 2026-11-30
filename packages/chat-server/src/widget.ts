@@ -80,7 +80,7 @@ export const WIDGET_JS = `(function () {
     if (opened && log.children.length === 0) {
       addMessage(
         "assistant",
-        "Ask about the current Dated SIU print, the methodology, or how the MCP tools work. This is a testbed widget — nothing said here is a quote or a commitment."
+        "Ask about today's Dated SIU, how it is measured, or how agents connect. Nothing said here is a quote or a commitment."
       );
     }
   });
@@ -99,9 +99,16 @@ export const WIDGET_JS = `(function () {
       body: JSON.stringify({ sessionId: sessionId, message: text }),
     })
       .then(function (res) {
-        if (res.status === 429) return { reply: "Too many messages — please slow down a little." };
-        if (!res.ok) return { reply: "Something went wrong on this end — try again in a moment." };
-        return res.json();
+        // The server's own reply when it sent one (a 503 when the assistant can't answer still
+        // carries a useful reply); a generic line only when it did not.
+        var fallback = res.status === 429
+          ? "Too many messages — please slow down a little."
+          : "Something went wrong on this end — try again in a moment.";
+        if (res.ok) return res.json();
+        return res.json().then(
+          function (data) { return data && data.reply ? data : { reply: fallback }; },
+          function () { return { reply: fallback }; }
+        );
       })
       .then(function (data) {
         addMessage("assistant", (data && data.reply) || "No reply came back — try again.");

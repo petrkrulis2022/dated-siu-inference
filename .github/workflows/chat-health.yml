@@ -1,0 +1,31 @@
+name: Chat health
+
+# Once a day, asks the chat assistant (chat.touchstoneassay.com) whether it can answer: its model,
+# with the Worker's own key; get_index on the MCP server; its database. Any failed check fails this
+# run, so GitHub emails it. Added 2026-11-30, after the chat had answered every visitor with a bare
+# 500 for weeks unnoticed because its key's account had run out of credit.
+#
+# Costs one 1-token model call a day at most (the Worker caches the result for 10 minutes). Reads
+# nothing private and needs no secret: GET /health reports a status code per check, never a
+# provider's error text.
+on:
+  schedule:
+    - cron: "23 7 * * *" # 07:23 UTC daily, clear of the print's 00:17 and 04:17 runs.
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the chat whether it can answer
+        run: |
+          code=$(curl -s -m 60 -o health.json -w '%{http_code}' https://chat.touchstoneassay.com/health) || code="000"
+          echo "HTTP $code"
+          cat health.json 2>/dev/null || true
+          echo
+          if [ "$code" != "200" ] || ! grep -q '"ok":true' health.json; then
+            echo "::error title=Chat is not answering::GET https://chat.touchstoneassay.com/health returned HTTP $code. A model check of 'failed (HTTP 400)' usually means the chat's own Anthropic key (its own Console workspace) is out of credit or revoked. Visitors get a fallback reply, not an answer, until it is fixed."
+            exit 1
+          fi

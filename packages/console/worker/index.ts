@@ -1,15 +1,27 @@
+import {
+  CHAT_COSTS_TODAY_SQL,
+  CHAT_DIGEST_SQL,
+  CHAT_TODAY_SQL,
+  summariseChatDigest,
+} from "../server/lib/chat-digest.js";
 import { PAYMENTS_SQL, summarisePayments, type PaymentRow } from "../server/lib/payments.js";
 
 /**
  * The console's one server-side piece: a Cloudflare Pages function ("advanced mode": this file is
- * built to dist/web/_worker.js) that answers GET /api/payments from the settlement log, a D1
- * database, so the Payments tab shows today's paid calls without any rebuild. Everything else is the
- * static console, which this function never touches (_routes.json sends only /api/payments here).
+ * built to dist/web/_worker.js) that answers two read-only routes from D1, so the console shows live
+ * figures without any rebuild:
  *
- * Read-only by construction: the only statement it can run is PAYMENTS_SQL, a constant SELECT, and
- * nothing in the request reaches the database. The console sits behind Cloudflare Access on both its
- * addresses, and the database is bound to the PRODUCTION deployment only, so a preview deployment
- * cannot read payments even if its login were ever removed.
+ *   GET /api/payments     the settlement log (D1 "touchstone-settlements"), for the Payments tab;
+ *   GET /api/chat-digest  the chat assistant's digest (D1 "touchstone-chat"), for the Chat tab. The
+ *                         chat Worker no longer serves this publicly (2026-11-30).
+ *
+ * Everything else is the static console, which this function never touches (_routes.json sends only
+ * these two paths here).
+ *
+ * Read-only by construction: the only statements it can run are constant SELECTs, and nothing in the
+ * request reaches a database. The console sits behind Cloudflare Access on both its addresses, and
+ * both databases are bound to the PRODUCTION deployment only, so a preview deployment cannot read
+ * them even if its login were ever removed.
  */
 
 interface D1Like {
@@ -20,12 +32,18 @@ export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   /** the settlement log (D1 "touchstone-settlements"); bound to production only */
   SETTLEMENTS?: D1Like;
+  /** the chat assistant's database (D1 "touchstone-chat"); bound to production only */
+  CHAT_DB?: D1Like;
 }
 
 const json = (body: unknown, status: number, extra: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra },
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...extra,
+    },
   });
 
 async function payments(env: Env): Promise<Response> {
@@ -42,13 +60,43 @@ async function payments(env: Env): Promise<Response> {
   return json(summarisePayments(rows), 200);
 }
 
+async function chatDigest(env: Env): Promise<Response> {
+  const db = env.CHAT_DB;
+  if (!db) {
+    return json({ error: "The chat database is not connected to this deployment." }, 503);
+  }
+  try {
+    const [digest, today, costs] = await Promise.all(
+      [CHAT_DIGEST_SQL, CHAT_TODAY_SQL, CHAT_COSTS_TODAY_SQL].map(
+        async (sql) => (await db.prepare(sql).all()).results,
+      ),
+    );
+    return json(
+      summariseChatDigest(
+        digest as Record<string, unknown>[],
+        today as Record<string, unknown>[],
+        costs as { cost_usd: string }[],
+      ),
+      200,
+    );
+  } catch {
+    // No detail: the failure text can name the database and its tables.
+    return json({ error: "The chat database could not be read just now." }, 502);
+  }
+}
+
+const ROUTES: Record<string, (env: Env) => Promise<Response>> = {
+  "/api/payments": payments,
+  "/api/chat-digest": chatDigest,
+};
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname !== "/api/payments") return env.ASSETS.fetch(request);
+    const route = ROUTES[new URL(request.url).pathname];
+    if (!route) return env.ASSETS.fetch(request);
     if (request.method !== "GET" && request.method !== "HEAD") {
       return json({ error: "Method not allowed." }, 405, { allow: "GET, HEAD" });
     }
-    return payments(env);
+    return route(env);
   },
 };

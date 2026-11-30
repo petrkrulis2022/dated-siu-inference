@@ -1,4 +1,11 @@
 import { describe, expect, it } from "vitest";
+import {
+  CHAT_COSTS_TODAY_SQL,
+  CHAT_DIGEST_SQL,
+  CHAT_DIGEST_STATEMENTS,
+  CHAT_TODAY_SQL,
+  sumUsd,
+} from "../server/lib/chat-digest.js";
 import { PAYMENTS_SQL, type PaymentRow } from "../server/lib/payments.js";
 import worker from "./index.js";
 
@@ -82,5 +89,75 @@ describe("the console's Payments function", () => {
     await call("/api/payments/extra", env);
     expect(assets).toEqual(["/api/prints", "/", "/api/payments/extra"]);
     expect(prepared).toEqual([]);
+  });
+});
+
+function fakeChatEnv(opts: { fail?: boolean; noDb?: boolean } = {}) {
+  const prepared: string[] = [];
+  const results: Record<string, unknown[]> = {
+    [CHAT_DIGEST_SQL]: [
+      {
+        week_start: "2026-11-22T02:00:19.017Z", common_questions: '["what is SIU"]', unmet_asks: "[]",
+        declined_paid_calls: 0, unanswered_conversations: 1, closing_asked: 2, closing_answered: 1, generated_at: "2026-11-29T02:00:19.017Z",
+      },
+    ],
+    [CHAT_TODAY_SQL]: [{ conversations: 3, messages: 8, closing_asked: 5, closing_answered: 2 }],
+    [CHAT_COSTS_TODAY_SQL]: [{ cost_usd: "0.004215" }, { cost_usd: "0.0035" }, { cost_usd: "0.000001" }],
+  };
+  const env = {
+    ASSETS: { fetch: async () => new Response("static asset", { status: 200 }) },
+    ...(opts.noDb
+      ? {}
+      : {
+          CHAT_DB: {
+            prepare: (sql: string) => (
+              prepared.push(sql),
+              { all: async () => { if (opts.fail) throw new Error("D1 exploded: secret internals"); return { results: results[sql] ?? [] }; } }
+            ),
+          },
+        }),
+  };
+  return { env, prepared };
+}
+
+describe("the console's chat digest function", () => {
+  it("answers GET /api/chat-digest with the weekly digest, today's counts, today's exact model cost and the closing question", async () => {
+    const { env } = fakeChatEnv();
+    const res = await worker.fetch(new Request("https://console.example/api/chat-digest"), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({
+      latest_weekly_digest: {
+        week_start: "2026-11-22T02:00:19.017Z", common_questions: ["what is SIU"], unmet_asks: [],
+        declined_paid_calls: 0, unanswered_conversations: 1, closing_asked: 2, closing_answered: 1, generated_at: "2026-11-29T02:00:19.017Z",
+      },
+      today: { conversations: 3, messages: 8, spent_usd: "0.007716" },
+      closing: { asked: 5, answered: 2 },
+    });
+  });
+
+  it("runs only the three fixed SELECTs, and nothing the request says reaches the database", async () => {
+    const { env, prepared } = fakeChatEnv();
+    await worker.fetch(new Request("https://console.example/api/chat-digest?week=x%27%3B%20DROP%20TABLE%20messages"), env);
+    expect([...prepared].sort()).toEqual([...CHAT_DIGEST_STATEMENTS].sort());
+    for (const sql of prepared) expect(sql).toMatch(/^SELECT /);
+  });
+
+  it("refuses anything but GET, says when the database is not bound, and leaks nothing of a failure", async () => {
+    const post = await worker.fetch(new Request("https://console.example/api/chat-digest", { method: "POST", body: "{}" }), fakeChatEnv().env);
+    expect(post.status).toBe(405);
+    const unbound = await worker.fetch(new Request("https://console.example/api/chat-digest"), fakeChatEnv({ noDb: true }).env);
+    expect(unbound.status).toBe(503);
+    const failing = await worker.fetch(new Request("https://console.example/api/chat-digest"), fakeChatEnv({ fail: true }).env);
+    expect(failing.status).toBe(502);
+    expect(await failing.text()).not.toMatch(/exploded|secret/);
+  });
+});
+
+describe("sumUsd", () => {
+  it("adds decimal strings exactly and skips anything that is not a plain decimal", () => {
+    expect(sumUsd(["0.1", "0.2"])).toBe("0.3");
+    expect(sumUsd([])).toBe("0");
+    expect(sumUsd(["1.5", "1e-7", "abc", "2"])).toBe("3.5");
   });
 });
