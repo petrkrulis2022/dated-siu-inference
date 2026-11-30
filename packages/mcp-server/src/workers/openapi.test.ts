@@ -219,6 +219,13 @@ describe("buildOpenApi", () => {
 });
 
 describe("the OpenAPI description agents and Circle's reviewers read", () => {
+  it("spells out SIU and says it is not a currency or a token", () => {
+    const description = (doc("mainnet") as unknown as { info: { description: string } }).info
+      .description;
+    expect(description).toContain("SIU (Standard Inference Unit)");
+    expect(description).toContain("not a currency or a token");
+  });
+
   it("says verified AI work, from the shared phrase, never AI inference", () => {
     for (const p of ["mainnet", "testnet"] as const) {
       expect(doc(p).info.description).toContain(DATED_SIU_PHRASE);

@@ -6,6 +6,11 @@ import { SUPPORTED_VERIFY_RECEIPT_CHAINS } from "../tools/verify-receipt.js";
 import { DEFAULT_WINDOW_DAYS, WINDOW_DAYS_ALLOWED } from "../tools/cost-per-correct-answer.js";
 import type { ToolName } from "../tools/run.js";
 
+/** What SIU stands for and what it is not, for agents that read only this document (owner's decision, 2026-11-30). */
+export const SIU_DEFINITION =
+  "SIU (Standard Inference Unit): one fixed basket of benchmark AI tasks, completed to a set quality bar. " +
+  "It is a measurement and data publication, not a currency or a token.";
+
 /** The public contact address in the OpenAPI document (owner's decision, 2026-11-30). */
 export const CONTACT_EMAIL = "contact@touchstoneassay.com";
 
@@ -438,6 +443,8 @@ export function buildOpenApi(options: {
       },
       description:
         `Touchstone Assay publishes Dated SIU, ${DATED_SIU_PHRASE}, as a signed daily print. ` +
+        // Spelled out because agents reading this guessed "Standard Intelligence Unit" (x402scan, 2026-11-30).
+        `${SIU_DEFINITION} ` +
         "GET /v1/index returns the print and is free. The other routes are paid per call in USDC over x402: until a payment is attached they answer HTTP 402 with the price and the networks accepted. " +
         "The same five tools are also served over MCP at /mcp.",
       "x-touchstone-networks": networks,
