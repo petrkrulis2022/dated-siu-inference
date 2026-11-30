@@ -8,7 +8,7 @@
  * file at all — see try-it-here.ts's own doc comment for that guardrail.
  */
 
-const MCP_SERVER_URL = "https://mcp.touchstoneassay.com/mcp";
+const MCP_SERVER_URL = "https://mcp.touchstoneassay.com/mcp?via=site";
 
 async function initMcpSession(): Promise<string> {
   const res = await fetch(MCP_SERVER_URL, {
