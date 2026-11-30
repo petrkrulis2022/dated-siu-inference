@@ -50,6 +50,7 @@ interface ExplorerPage {
 }
 
 const MAX_RETRIES = 6;
+export const REQUEST_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_PAGES = 500;
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -60,7 +61,12 @@ async function getPage(
   sleep: (ms: number) => Promise<void>,
 ): Promise<ExplorerPage> {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetchImpl(url, { headers: { accept: "application/json" } });
+    // A request the explorer never answers is abandoned after REQUEST_TIMEOUT_MS rather than
+    // held for minutes (found 2026-11-30: base-sepolia.blockscout.com answered nothing at all).
+    const res = await fetchImpl(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
     if (res.ok) {
       const json = (await res.json()) as ExplorerPage;
       if (!Array.isArray(json.items)) throw new Error(`explorer answered without an items list: ${url}`);
