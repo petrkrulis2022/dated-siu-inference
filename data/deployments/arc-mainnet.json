@@ -1,0 +1,71 @@
+{
+  "network": {
+    "name": "Arc",
+    "chainId": 5042,
+    "rpcUrl": "https://rpc.mainnet.arc.io",
+    "explorer": "https://explorer.arc.io"
+  },
+  "source": {
+    "gitCommit": "a78b7d389b2cb5d32025712d41b2bb3672b62ab9",
+    "gitCommitShort": "a78b7d3",
+    "treeCleanAtDeploy": true,
+    "path": "packages/contracts",
+    "script": "script/DeployAttestationV2.s.sol:DeployAttestationV2"
+  },
+  "compiler": {
+    "solc": "0.8.24+commit.e11b9ed9",
+    "evmVersion": "shanghai",
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "bytecodeHash": "none",
+    "evmVersionRationale": "PUSH0 is universally available but Cancun opcodes are not; shanghai is the portable floor that keeps Arc a future deployment target rather than a rewrite."
+  },
+  "deployedAt": {
+    "unix": 1795882568,
+    "iso": "2026-11-28T16:16:08Z"
+  },
+  "deployer": "0xf1c6F71F7AB35a8BeDBe0e38c389e56C58DFaa04",
+  "contracts": {
+    "TouchstoneAttestationV2": {
+      "address": "0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A",
+      "deploymentTx": "0x843fba61f72fcf9d44f61e67a3d986ec8c66094722703eb3078d3425d002a09a",
+      "blockNumber": 33613169,
+      "gasUsed": 578344,
+      "constructorArgs": {
+        "publisher_": "0x284ff2F8605Ff8AFeDa6959B856Bb7E6d48f845a",
+        "admin_": "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472"
+      },
+      "constructorArgOrder": [
+        "publisher_",
+        "admin_"
+      ],
+      "deployer": "0xf1c6F71F7AB35a8BeDBe0e38c389e56C58DFaa04",
+      "domainSeparator": "0xb2a33a937154bf50ea605084ef9053b2dd0480699bec9e09f6ffb1425ecfcd35",
+      "explorerUrl": "https://repo.sourcify.dev/contracts/full_match/5042/0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A/",
+      "verified": {
+        "explorer": "Sourcify",
+        "status": "Pass - Verified (full match: creation and runtime)",
+        "url": "https://repo.sourcify.dev/contracts/full_match/5042/0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A/",
+        "note": "explorerUrl points at the Sourcify copy because Arc's explorer could not be queried from the deploying machine (a browser challenge); the verified source is the same."
+      },
+      "cost": {
+        "executionFeeUsdc": "0.014892358",
+        "relayerBalanceBeforeUsdc": "1",
+        "relayerBalanceAfterUsdc": "0.985107642"
+      },
+      "notes": "Phase 2 of mainnet anchoring (docs/anchoring-mainnet.md), 2026-11-28, after the owner's go. Deployed with script/DeployAttestationV2.s.sol by the relayer key; the deployer has no rights over the contract. The publisher is the print-signing key (the address whose key signs prints), by the owner's decision of 2026-11-28. The admin can only call rotatePublisher and is fixed for the life of the contract. The same address on Base and on Arc is a consequence of the same deployer and nonce (0) on both chains; the domain separator below differs by chain id, so each print needs its own signature on each chain. Does not replace TouchstoneAttestation (the first contract), which stays where it is deployed."
+    }
+  },
+  "checksAfterDeploy": {
+    "description": "Read from the chain after the deployment, independently of forge's own report.",
+    "results": [
+      "code present (2290 bytes)",
+      "publisher() equals the print-signing key's address",
+      "admin() equals the admin address",
+      "printAttestationDomainSeparator() equals the value computed independently from the chain id and the address",
+      "receipt status success"
+    ]
+  }
+}

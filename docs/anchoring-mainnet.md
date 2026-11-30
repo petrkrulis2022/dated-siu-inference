@@ -123,16 +123,36 @@ ever produced stops verifying at once, because the contract reads `publisher` li
 to the secrets first (the client picks the matching candidate), then rotate. Anchors already posted
 are unaffected.
 
+## Deployed contracts (Phase 2, 2026-11-28)
+
+`TouchstoneAttestationV2` is deployed at the same address on both chains, because the same deployer
+sent it as its first transaction on each: `0x7dBd481380f4375d1Ed92310c00B4D17E31Caa0A`. The publisher is
+the print-signing key and the admin is the address in the table above. The domain separator differs by
+chain, so each print is signed once per chain.
+
+| Chain | Chain id | Deployment transaction | Block | Domain separator |
+|---|---|---|---|---|
+| Base | 8453 | `0xef6ce5a902712fde5662913a71cf503a2a0d2c975a381edc220174f682a0e3bd` | 63460813 | `0xcf4d4157df0ae64b34529ddcca3c7a8f26e0f085a22ff2e2b316b81c57af2e1c` |
+| Arc | 5042 | `0x843fba61f72fcf9d44f61e67a3d986ec8c66094722703eb3078d3425d002a09a` | 33613169 | `0xb2a33a937154bf50ea605084ef9053b2dd0480699bec9e09f6ffb1425ecfcd35` |
+
+The full records are `data/deployments/base-mainnet.json` and `data/deployments/arc-mainnet.json`. After
+deploying, each contract was read back from the chain: code present, `publisher()` and `admin()` as
+intended, and the domain separator equal to the value computed independently from the chain id and
+address. The source is verified on Sourcify for both chains (a full match of creation and runtime
+code). It was also submitted to Basescan, whose queue had not completed when this was written. Neither
+Blockscout nor Arc's explorer could be reached from the deploying machine (a browser challenge), so
+verification on those is still to do by hand.
+
+Deploying cost the relayer about 0.0000035 ETH on Base and 0.0149 USDC on Arc. Nothing has been
+anchored on either contract: the switch is still off.
+
 ## Phases
 
-1. **Code only (this change).** The client, the planner, the workflow wiring with the switch off, the
-   daily check, and a rehearsal on the testnet contracts. No mainnet transaction.
-2. **Deploy** `TouchstoneAttestationV2` on Base, then on Arc, with the admin above and the print-signing key as publisher, from
-   `packages/contracts/script/DeployAttestationV2.s.sol`; record each in `data/deployments/<chain>.json`
-   (`network.chainId`, `contracts.TouchstoneAttestationV2.address`) and verify the source on the
-   explorer. Needs its own go.
+1. **Code only.** Done (PR #12): the client, the planner, the workflow wiring with the switch off, the
+   daily check, and a rehearsal on the testnet contracts.
+2. **Deploy.** Done, see above.
 3. **Best-effort in the daily run:** set the switch. After 14 consecutive clean days, propose
-   `required`.
+   `required`. Needs its own go.
 
 Not covered here: verification surfaces for the new chains and the second contract's event (the site's
 verify recipe and `verify-print.mjs`, the print page); the corrections publisher
