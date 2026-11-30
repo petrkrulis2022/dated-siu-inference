@@ -5,6 +5,7 @@ import { latestPriceSnapshotFile, loadPriceSnapshot, loadReconciledPrintIds } fr
 import { loadConfig, resolveVerifyOptions } from "../server/config.js";
 import { loadCache, writeCache } from "../server/indexer/cache.js";
 import { indexNewEvents } from "../server/indexer/index.js";
+import { indexOrKeepCached } from "../server/indexer/fallback.js";
 import { loadAllPrints } from "../server/lib/prints.js";
 import { verifyPrintOnChain } from "../server/lib/verify-print.js";
 import { loadLifecycles } from "../server/lib/load-activity.js";
@@ -44,19 +45,30 @@ async function main(): Promise<void> {
 
   console.log(`[build-static-api] indexing ${config.chainName} events...`);
   const existing = await loadCache(config.eventCachePath);
-  const cache = await indexNewEvents(
-    {
-      rpcUrl: config.rpcUrl,
-      archiveRpcUrl: config.archiveRpcUrl,
-      explorerApiUrl: config.explorerBaseUrl,
-      escrowAddress: config.escrowAddress,
-      escrowDeployBlock: config.escrowDeployBlock,
-      attestationAddress: config.attestationAddress,
-      attestationDeployBlock: config.attestationDeployBlock,
-    },
+  // An explorer that does not answer never fails the build (owner's decision, 2026-11-30): the
+  // events already cached are kept and every page says the events could not be refreshed.
+  const { cache, status: eventsStatus } = await indexOrKeepCached(
+    () =>
+      indexNewEvents(
+        {
+          rpcUrl: config.rpcUrl,
+          archiveRpcUrl: config.archiveRpcUrl,
+          explorerApiUrl: config.explorerBaseUrl,
+          escrowAddress: config.escrowAddress,
+          escrowDeployBlock: config.escrowDeployBlock,
+          attestationAddress: config.attestationAddress,
+          attestationDeployBlock: config.attestationDeployBlock,
+        },
+        existing,
+      ),
     existing,
+    () => new Date(),
   );
-  await writeCache(config.eventCachePath, cache);
+  if (eventsStatus.status === "fresh") {
+    await writeCache(config.eventCachePath, cache);
+  } else {
+    console.warn(`[build-static-api] contract events not refreshed, building with the cached ones: ${eventsStatus.reason}`);
+  }
 
   // Mirrors .github/workflows/publish-print.yml's spend-ceiling Variable — the console has no
   // access to GitHub Actions Variables, so the workflow writes this file on every successful
@@ -76,6 +88,7 @@ async function main(): Promise<void> {
     escrowAddress: config.escrowAddress,
     attestationAddress: config.attestationAddress,
     spendCeilingUsd,
+    eventsStatus,
   });
 
   const prints = await loadAllPrints(config.printsDir);
@@ -159,7 +172,13 @@ async function main(): Promise<void> {
   console.log(`[build-static-api] wrote static API for ${prints.length} print(s) -> ${OUT_DIR}`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+// Exit as soon as the static API is written: an explorer request abandoned at the indexing
+// deadline (server/indexer/fallback.ts) may still be retrying in the background, and the build
+// must not wait for it.
+main().then(
+  () => process.exit(0),
+  (err) => {
+    console.error(err);
+    process.exit(1);
+  },
+);

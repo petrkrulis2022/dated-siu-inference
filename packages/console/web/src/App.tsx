@@ -44,7 +44,21 @@ export function App(): React.JSX.Element {
         that do sign and send real Arc Testnet transactions. No key or wallet client lives in this
         app; every other tab stays exactly as read-only as this banner says.
         {config ? ` Chain: ${config.chainName} (${config.chainId}).` : ""}
+        {config?.eventsStatus ? ` Built ${config.eventsStatus.built_at.slice(0, 16).replace("T", " ")} UTC.` : ""}
       </div>
+      {config?.eventsStatus?.status === "explorer_unavailable" && (
+        <div className="banner bad">
+          Contract events could not be refreshed when this console was built: the explorer did not
+          answer ({config.eventsStatus.reason}). Activity and Quoted vs paid show the events cached
+          up to block {config.eventsStatus.last_indexed_block.escrow} (escrow) and{" "}
+          {config.eventsStatus.last_indexed_block.attestation} (attestation)
+          {config.eventsStatus.last_indexed_block.escrow === "0" &&
+          config.eventsStatus.last_indexed_block.attestation === "0"
+            ? ", which is none"
+            : ""}
+          . Prints, models, payments and health are current.
+        </div>
+      )}
 
       <div className="tabs">
         {TABS.map((t) => (

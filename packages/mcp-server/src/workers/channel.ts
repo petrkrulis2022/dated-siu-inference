@@ -18,6 +18,9 @@ export const CHANNELS = [
   "mcpso",
   "x402scan",
   "site",
+  // Touchstone's own services calling this server (the chat assistant's get_index lookups and its
+  // health check): kept apart so the weekly report never counts them as a listing's traffic.
+  "touchstone",
   // The daily tweet's MCP link (packages/print/src/social/tweet-text.ts), added 2026-11-30.
   "x",
 ] as const;

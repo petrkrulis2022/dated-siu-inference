@@ -139,6 +139,26 @@ npx wrangler d1 create touchstone-settlements
 npx wrangler d1 execute touchstone-settlements --remote --command "$(node -e 'import("./dist/workers/settlement-log.js").then(m=>process.stdout.write(m.SETTLEMENTS_SCHEMA))')"
 ```
 
+**Weekly calls-by-listing email** (`src/workers/weekly-report.ts`): every Monday at 07:07 UTC the
+Worker's cron emails the week that just ended (Monday to Monday, UTC):
+- **Paid calls:** by listing (`?via=`) and traffic class (internal, campaign, organic), with
+  calls, distinct paying wallets, the exact amount received, and every organic paying wallet.
+- **Free calls and 402s shown:** by listing only. They carry no wallet. Touchstone's own services
+  call with `?via=touchstone`, so they never count as a listing's traffic.
+
+The free calls and 402s come from `calls_daily`, a table added to the settlement database. It is
+created only by `CALLS_DAILY_SCHEMA` (`src/workers/calls-daily.ts`), which touches no existing
+table, and is applied once by hand.
+
+It sends through Cloudflare Email Service (`send_email` binding `REPORT_EMAIL`, sending only as
+`reports@touchstoneassay.com`). It sends to the inbox in the Worker secret `REPORT_TO`, which is
+never in this repository. Without that secret the report is skipped.
+
+```bash
+npx wrangler d1 execute touchstone-settlements --remote --command "$(node -e 'import("./dist/workers/calls-daily.js").then(m=>process.stdout.write(m.CALLS_DAILY_SCHEMA))')"
+npx wrangler secret put REPORT_TO   # the inbox, typed at the prompt
+```
+
 **Payment log export** (bookkeeping): `src/cli/export-payments.ts` writes one CSV per complete UTC
 day to `data/private/payments/YYYY-MM-DD.csv`. `data/private/` is gitignored, and the export refuses
 to write anywhere git doesn't ignore (`src/private-output.ts`). Each row carries:
