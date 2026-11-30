@@ -18,6 +18,8 @@ export const CHANNELS = [
   "mcpso",
   "x402scan",
   "site",
+  // The daily tweet's MCP link (packages/print/src/social/tweet-text.ts), added 2026-11-30.
+  "x",
 ] as const;
 
 export type Channel = (typeof CHANNELS)[number] | "direct" | "other";
