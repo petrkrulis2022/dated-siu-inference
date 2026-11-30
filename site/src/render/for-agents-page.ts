@@ -4,7 +4,7 @@ import { EXCLUDED_FIELDS, RAW_PRINT_URL, VERIFY_JSON_URL, VERIFY_SCRIPT_URL, cha
 import { toolPriceLabel, type SiuPrices } from "./tool-prices.js";
 import { SIU_PRICE_DOCS_URL, paymentNetworksText } from "@touchstone/print";
 
-const MCP_URL = "https://mcp.touchstoneassay.com/mcp";
+const MCP_URL = "https://mcp.touchstoneassay.com/mcp?via=site";
 const MCP_JSON_URL = "https://prints.touchstoneassay.com/mcp.json";
 const LLMS_TXT_URL = "https://prints.touchstoneassay.com/.well-known/llms.txt";
 
@@ -101,6 +101,17 @@ export function renderForAgentsPage(chains: ChainInfo[] = [], siu: SiuPrices = {
   so one day is noisy. Each 402 also states the price in mSIU at the latest Commodity print, in a
   <code>touchstone</code> block beside the USDC amount
   (<a href="${esc(SIU_PRICE_DOCS_URL)}">how it is computed</a>).</p>
+</section>
+
+<section class="block">
+  <h2>Ask in plain language</h2>
+  <p class="note">A chat assistant answers questions about Dated SIU, free:
+  <code>POST https://chat.touchstoneassay.com/chat</code> with
+  <code>{ "sessionId": "&lt;a UUID v4 you choose&gt;", "message": "&lt;your question&gt;" }</code>, reply
+  <code>{ "reply": "…" }</code>. Reuse the sessionId to continue. It states only figures from the live
+  print and cannot run the paid tools; it may ask once whether you would pay for a quote, and
+  answering is optional. 5 new conversations per network per hour; conversations are kept 90 days
+  (<a href="https://touchstoneassay.com/privacy">privacy</a>).</p>
 </section>
 
 <section class="block">
