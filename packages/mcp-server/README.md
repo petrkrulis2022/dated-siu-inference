@@ -355,6 +355,7 @@ Every listing links the server with its own tag (`src/workers/channel.ts`):
 | Registry (and Glama and PulseMCP, which copy it) | `https://mcp.touchstoneassay.com/mcp?via=registry` |
 | mcprush | `https://mcp.touchstoneassay.com/mcp?via=mcprush` |
 | Circle Agent Marketplace | `https://mcp.touchstoneassay.com/v1/quote?via=circle` |
+| The daily tweet on X | `https://mcp.touchstoneassay.com/mcp?via=x` |
 
 Only the tags in `CHANNELS` are kept; anything else is recorded as `other`, and no tag as `direct`.
 The tag is recorded in three places:

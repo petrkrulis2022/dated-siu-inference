@@ -30,6 +30,12 @@ describe("channelFrom", () => {
   it("knows the listings the owner is putting it on", () => {
     expect(CHANNELS).toEqual(expect.arrayContaining(["registry", "glama", "mcprush", "circle"]));
   });
+
+  it("knows the daily tweet's tag, x, and still files a longer x-only tag under other", () => {
+    expect(channelFrom(`${URL_BASE}?via=x`)).toBe("x");
+    expect(channelFrom(`${URL_BASE}?via=X`)).toBe("x");
+    expect(channelFrom(`${URL_BASE}?via=xx`)).toBe("other");
+  });
 });
 
 describe("the session's remembered tag", () => {
