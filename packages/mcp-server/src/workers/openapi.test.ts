@@ -113,6 +113,30 @@ describe("buildOpenApi", () => {
     expect(d.paths["/v1/index"]?.get?.["x-price-usd"]).toBeUndefined();
   });
 
+  it("meets x402scan's discovery spec: a contact, the free route marked free, a price on every paid operation", () => {
+    for (const profile of ["testnet", "mainnet"] as const) {
+      const d = doc(profile) as unknown as {
+        info: { contact?: { email?: string } };
+        paths: Record<string, Record<string, Record<string, unknown>>>;
+      };
+      expect(d.info.contact?.email).toBe("contact@touchstoneassay.com");
+      expect(d.paths["/v1/index"]?.get?.security).toEqual([]);
+      expect(d.paths["/v1/index"]?.get).not.toHaveProperty("x-payment-info");
+      let paidOperations = 0;
+      for (const [path, operations] of Object.entries(d.paths)) {
+        for (const [method, op] of Object.entries(operations)) {
+          if (op["x-price-usd"] === undefined) continue;
+          paidOperations++;
+          expect(op["x-payment-info"], `${method} ${path}`).toEqual({
+            protocols: ["x402"],
+            price: { mode: "fixed", currency: "USD", amount: op["x-price-usd"] },
+          });
+        }
+      }
+      expect(paidOperations).toBeGreaterThanOrEqual(6); // quote, convert, cost per correct answer: GET and POST each
+    }
+  });
+
   it("documents the 402 challenge on every paid operation and not on the free one", () => {
     const d = doc("testnet");
     for (const [path, method] of [

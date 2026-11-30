@@ -10,7 +10,7 @@ import {
   type OnChainSettlement,
   type SettlementReader,
 } from "../settlement/reader.js";
-import { createRestApp, type RestDeps } from "./rest.js";
+import { createRestApp, type RestDeps, FAVICON_URL } from "./rest.js";
 import type { PaymentInfo } from "./record-call.js";
 
 // ---- fixtures: the same shapes ../tools/get-quote.test.ts builds ----------------------------------
@@ -193,6 +193,14 @@ function harness(
 }
 
 afterEach(() => vi.useRealTimers());
+
+describe("GET /favicon.ico", () => {
+  it("points to the prints site's icon, which x402 explorers show beside the listing", async () => {
+    const res = await harness().call("/favicon.ico");
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe(FAVICON_URL);
+  });
+});
 
 describe("GET /v1/index (free)", () => {
   it("returns the latest print without touching the paywall, and records the call unpaid", async () => {
