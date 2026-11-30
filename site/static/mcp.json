@@ -3,7 +3,7 @@
   "description": "Dated SIU, the daily benchmark price of verified AI work: free index; paid quotes in USDC on Base and Arc mainnet.",
   "remote": {
     "type": "streamable-http",
-    "url": "https://mcp.touchstoneassay.com/mcp"
+    "url": "https://mcp.touchstoneassay.com/mcp?via=site"
   },
   "tools": [
     {
@@ -38,5 +38,17 @@
     }
   ],
   "repository": "https://github.com/petrkrulis2022/dated-siu-inference",
-  "docs": "https://prints.touchstoneassay.com/for-agents.html"
+  "docs": "https://prints.touchstoneassay.com/for-agents.html",
+  "chat": {
+    "url": "https://chat.touchstoneassay.com/chat",
+    "method": "POST",
+    "request": {
+      "sessionId": "a UUID v4 you choose; reuse it to continue",
+      "message": "your question"
+    },
+    "response": {
+      "reply": "the assistant's answer"
+    },
+    "description": "Free questions about Dated SIU in plain language. Figures only from the live print; it cannot run the paid tools (call them on the MCP server). 5 new conversations per network per hour; conversations kept 90 days (https://touchstoneassay.com/privacy)."
+  }
 }

@@ -13,7 +13,7 @@ real print teaches you more about SIU than this file's own prose does.
 
 1. Paste this into an MCP-compatible client (same config, machine-readable, at
    https://prints.touchstoneassay.com/mcp.json):
-   `{ "mcpServers": { "touchstone-assay": { "url": "https://mcp.touchstoneassay.com/mcp" } } }`
+   `{ "mcpServers": { "touchstone-assay": { "url": "https://mcp.touchstoneassay.com/mcp?via=site" } } }`
 2. Call `get_index` with no arguments — free, no payment step, no x402
    challenge.
 3. Read `dated_siu` for the current price and `exchange_rate_table` for how
@@ -38,6 +38,17 @@ in a `touchstone` block beside the USDC amount: {{siu_price_docs}}
   rate and latency per model, pooled over the last 7 printed days. Results are
   on Touchstone Assay's own generated benchmark tasks of that class, not on your
   task; each model runs 5 instances per class per day, so one day is noisy.
+
+## Ask in plain language
+
+A chat assistant answers questions about Dated SIU in plain language, free:
+`POST https://chat.touchstoneassay.com/chat` with JSON
+`{ "sessionId": "<a UUID v4 you choose>", "message": "<your question>" }`, reply
+`{ "reply": "..." }`. Reuse the sessionId to continue the conversation. It states
+only figures that come from the live print and cannot run the paid tools (call
+those on the MCP server). It may ask once whether you would pay for a quote;
+answering is optional. 5 new conversations per network per hour; conversations
+are kept 90 days (https://touchstoneassay.com/privacy).
 
 Full reference, human-readable: https://prints.touchstoneassay.com/for-agents.html
 
