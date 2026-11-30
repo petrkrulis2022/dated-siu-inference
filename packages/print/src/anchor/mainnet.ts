@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Address, Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { loadDeployment } from "@touchstone/sdk";
 import {
   FallbackAttestationClient,
   SkippingAttestationClient,
@@ -256,4 +257,32 @@ export function mainnetReadTargets(env: Env, deploymentsDir: string): { targets:
     else targets.push({ chainName: target.chainName, contractAddress: deployment.address, rpcUrls: rpcUrlsFor(env, target) });
   }
   return { targets, problems };
+}
+
+export interface AttestationTarget {
+  network: string;
+  contractName: "TouchstoneAttestation" | "TouchstoneAttestationV2";
+  address: string;
+  /** In the order they are tried. */
+  rpcUrls: string[];
+}
+
+/**
+ * Which contract the command-line verifier (cli/verify-onchain.ts) reads for a network, and through which endpoints. A mainnet is the second contract
+ * (TouchstoneAttestationV2) behind its record and the public endpoint, with no secret needed; a test chain is the first contract, with its endpoint from
+ * `<NETWORK>_RPC_URL`. A record that cannot be used is an error, never a reason to read some other contract or chain.
+ */
+export function resolveAttestationTarget(network: string, env: Env, deploymentsDir: string): AttestationTarget {
+  const mainnet = MAINNET_TARGETS.find((t) => t.chainName === network);
+  if (mainnet) {
+    const deployment = readDeployment(deploymentsDir, mainnet);
+    if (!deployment.found) throw new Error(`${network} is not deployed: there is no data/deployments/${network}.json`);
+    if (!deployment.ok) throw new Error(`${network}: ${deployment.reason}`);
+    return { network, contractName: "TouchstoneAttestationV2", address: deployment.address, rpcUrls: rpcUrlsFor(env, mainnet) };
+  }
+  const address = loadDeployment(network, deploymentsDir).contracts.TouchstoneAttestation.address;
+  const rpcEnvVar = `${network.toUpperCase().replaceAll("-", "_")}_RPC_URL`;
+  const rpcUrl = env[rpcEnvVar]?.trim();
+  if (!rpcUrl) throw new Error(`${rpcEnvVar} is not set: cannot read from ${network}.`);
+  return { network, contractName: "TouchstoneAttestation", address, rpcUrls: [rpcUrl] };
 }

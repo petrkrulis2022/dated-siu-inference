@@ -223,9 +223,15 @@ function renderChainAnchor(print: Print, chains: ChainInfo[], chain: ChainInfo, 
   const name = chainName(chain);
   const contractUrl = `${chain.explorerBaseUrl}/address/${chain.attestationAddress}`;
   const anchor = anchorOn(print, chains, chain);
+  // The second contract's publisher can be replaced by its admin, so what the record holds is the address it was deployed with, not a claim about now.
+  const second = chain.contractVersion === 2;
   const matchLine = info.matchesPublisher
-    ? "the recovered signer above is this publisher"
-    : "does NOT match the recovered signer above — treat this print as unverified";
+    ? second
+      ? "the recovered signer above is the publisher the contract was deployed with; step 1 below checks it still is"
+      : "the recovered signer above is this publisher"
+    : second
+      ? "does NOT match the recovered signer above — treat this print as unverified unless publisher() on the contract now returns that signer (the admin can replace the publisher)"
+      : "does NOT match the recovered signer above — treat this print as unverified";
   const chainIdLine = chain.chainId === undefined ? "" : ` · chain id ${chain.chainId}`;
   const anchored = (anchor?.status === "anchored" && anchor.tx_hash) || anchor?.status === "already-anchored";
   const notLiveNote =
@@ -244,8 +250,9 @@ function renderChainAnchor(print: Print, chains: ChainInfo[], chain: ChainInfo, 
     : "";
   return `<h3>Anchored on ${esc(name)}</h3>
     <dl class="kv">
-      <dt>TouchstoneAttestation</dt><dd><a href="${esc(contractUrl)}">${esc(chain.attestationAddress)}</a> (${esc(chainSlug(chain))}${esc(chainIdLine)})</dd>
-      <dt>Publisher (fixed in the contract)</dt><dd>${esc(info.publisherAddress)} — ${esc(matchLine)}</dd>
+      <dt>${second ? "TouchstoneAttestationV2" : "TouchstoneAttestation"}</dt><dd><a href="${esc(contractUrl)}">${esc(chain.attestationAddress)}</a> (${esc(chainSlug(chain))}${esc(chainIdLine)})</dd>
+      <dt>${second ? "Publisher at deployment (the admin can replace it)" : "Publisher (fixed in the contract)"}</dt><dd>${esc(info.publisherAddress)} — ${esc(matchLine)}</dd>
+      ${second && chain.adminAddress !== undefined ? `<dt>Admin (can only replace the publisher)</dt><dd>${esc(chain.adminAddress)}</dd>` : ""}
       <dt>Anchor tx</dt><dd>${anchorLine(print, anchor, chain, chains, true)}</dd>
     </dl>
     ${notLiveNote}
@@ -281,7 +288,7 @@ function renderVerifyBlock(print: Print, chains: ChainInfo[]): string {
       <summary>Or run one command</summary>
       <pre>curl -O ${esc(VERIFY_SCRIPT_URL)}
 node verify-print.mjs ${esc(print.print_id)}</pre>
-      <p class="note">Plain Node 18 or later, nothing to install, no keys. It does the four steps above, then looks the anchor transaction up on the chain's explorer and looks for a <code>PrintPosted</code> event carrying your hash. Exit code 0 means it matched. It does not check the signature: see the recovered signer above and the publisher below.</p>
+      <p class="note">Plain Node 18 or later, nothing to install, no keys. It does the four steps above, then looks the anchor transaction up on the chain's explorer and looks for a <code>PrintPosted</code> event carrying your hash.${chains.some((c) => c.contractVersion === 2) ? " For Base and Arc it reads the transaction's receipt from the chain's own public RPC endpoint instead of an explorer, and checks an entry recorded as already anchored with <code>postedAt</code>." : ""} Exit code 0 means it matched. It does not check the signature: see the recovered signer above and the publisher below.</p>
     </details>
     ${chains.map((chain) => renderChainAnchor(print, chains, chain, buildVerifyInfo(print, chain.publisherAddress))).join("\n    ")}
   </section>`;

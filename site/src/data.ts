@@ -186,30 +186,46 @@ export interface ChainInfo {
   anchoringLive?: boolean;
   /** The date of the oldest print that carries an anchor on this chain: anchoring there began with it. Derived from the prints, never typed in. */
   anchoringStartedOn?: string;
+  /** 1: TouchstoneAttestation, whose publisher is fixed. 2: TouchstoneAttestationV2 (Base and Arc mainnet), whose admin can replace the publisher. Unset in a bare fixture, which reads as 1. */
+  contractVersion?: 1 | 2;
+  /** The address that can replace the publisher of a second-contract chain. Not set for the first contract, which has none. */
+  adminAddress?: string;
+  /** A public JSON-RPC endpoint for the chain, from its deployment record: where a second-contract anchor is checked. */
+  rpcUrl?: string;
 }
 
 interface DeploymentRecord {
-  network: { name?: string; chainId?: number; explorer: string };
+  network: { name?: string; chainId?: number; explorer: string; rpcUrl?: string };
   contracts: {
-    TouchstoneAttestation: { address: string; constructorArgs: { publisher_: string } };
+    TouchstoneAttestation?: { address: string; constructorArgs: { publisher_: string } };
+    TouchstoneAttestationV2?: { address: string; constructorArgs: { publisher_: string; admin_?: string } };
   };
 }
 
-/** The chains prints are anchored on today. Arc Testnet's contract is deployed but is not anchored on yet; it is added here when anchoring there starts. */
+/** The chain every print must be anchored on. The others are best-effort and are live only once a print carries an anchor on them (withAnchoringFromPrints). */
 export const ANCHORING_LIVE: ReadonlySet<string> = new Set(["base-sepolia"]);
 
 /**
- * The TouchstoneAttestation address and its immutable publisher, read from the checked-in
- * deployment record (data/deployments/*.json) rather than hand-typed — the contract has no
- * publisher-rotation path, so this constructor arg is a permanent fact, not a live claim.
+ * The attestation contract a chain anchors on, read from the checked-in deployment record (data/deployments/*.json) rather than hand-typed. A chain's record has
+ * the first contract (TouchstoneAttestation) or only the second (TouchstoneAttestationV2, on the mainnets); the first wins where both are deployed, because on
+ * the test chains it is the one prints are anchored on. The first contract has no publisher-rotation path, so its constructor arg is a permanent fact; the
+ * second's is only what it was deployed with, since its admin can replace the publisher.
  */
 export async function loadChainInfo(deploymentFile: string): Promise<ChainInfo> {
   const record: DeploymentRecord = JSON.parse(await readFile(deploymentFile, "utf-8"));
   const slug = basename(deploymentFile, ".json");
+  const first = record.contracts.TouchstoneAttestation;
+  const second = record.contracts.TouchstoneAttestationV2;
+  const contract = first ?? second;
+  if (!contract) throw new Error(`${basename(deploymentFile)}: no attestation contract (neither TouchstoneAttestation nor TouchstoneAttestationV2) in the deployment record`);
+  const adminAddress = first === undefined ? second?.constructorArgs.admin_ : undefined;
   return {
-    attestationAddress: record.contracts.TouchstoneAttestation.address,
-    publisherAddress: record.contracts.TouchstoneAttestation.constructorArgs.publisher_,
+    attestationAddress: contract.address,
+    publisherAddress: contract.constructorArgs.publisher_,
     explorerBaseUrl: record.network.explorer,
+    contractVersion: first === undefined ? 2 : 1,
+    ...(adminAddress !== undefined ? { adminAddress } : {}),
+    ...(record.network.rpcUrl !== undefined ? { rpcUrl: record.network.rpcUrl } : {}),
     slug,
     ...(record.network.name !== undefined ? { name: record.network.name } : {}),
     ...(record.network.chainId !== undefined ? { chainId: record.network.chainId } : {}),
@@ -217,9 +233,9 @@ export async function loadChainInfo(deploymentFile: string): Promise<ChainInfo> 
   };
 }
 
-/** Both chains' TouchstoneAttestation, Base Sepolia first: the order the page's sections follow. */
+/** Every chain's attestation contract, Base Sepolia first and the mainnets last: the order the page's sections follow. */
 export async function loadChains(deploymentsDir: string): Promise<ChainInfo[]> {
-  return Promise.all(["base-sepolia", "arc-testnet"].map((slug) => loadChainInfo(join(deploymentsDir, `${slug}.json`))));
+  return Promise.all(["base-sepolia", "arc-testnet", "base-mainnet", "arc-mainnet"].map((slug) => loadChainInfo(join(deploymentsDir, `${slug}.json`))));
 }
 
 /**

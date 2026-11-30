@@ -110,6 +110,9 @@ export const TOUCHSTONE_ATTESTATION_V2_ABI = [
   },
 ] as const;
 
+/** The first topic of PrintPosted(bytes32 indexed bodyHash, string version, string printDate, string methodologyVersion, uint64 timestamp), as a log carries it. */
+export const PRINT_POSTED_V2_TOPIC: Hex = keccak256(toBytes("PrintPosted(bytes32,string,string,string,uint64)"));
+
 export interface PrintAttestationInput {
   chainId: number;
   contract: Address;

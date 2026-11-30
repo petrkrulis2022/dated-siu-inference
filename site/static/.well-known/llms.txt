@@ -52,11 +52,14 @@ Assay publishes a measurement, not an instrument.
 
 ## Verifying a print yourself
 
-Every print is signed and its body hash is recorded on chain in a TouchstoneAttestation
-contract: on Base Sepolia (the print's `anchor`) and also on Arc Testnet (an entry of
-`anchor.additional_anchors`; best-effort, so an entry may say `failed` or `skipped` and the
-print is still valid). Prints from before Arc anchoring began carry no Arc entry. Which chains
-are live, and from which print, is in verify.json. You can check one without trusting this site:
+Every print is signed and its body hash is recorded on chain in an attestation contract: on
+Base Sepolia (the print's `anchor`), and best-effort on Arc Testnet, Base mainnet and Arc mainnet
+(entries of `anchor.additional_anchors`; an entry may say `failed` or `skipped` and the print is
+still valid). Base mainnet and Arc mainnet run TouchstoneAttestationV2, whose admin can replace
+the publisher (call `publisher()` on the contract for the current one); their anchors are checked
+over the chain's own JSON-RPC rather than an explorer. Prints from before anchoring began on a
+chain carry no entry for it. Which chains are live, and from which print, is in verify.json.
+You can check one without trusting this site:
 
 - The whole procedure, with contract addresses, publisher address and a worked example
   you can test your implementation against, is machine-readable at
