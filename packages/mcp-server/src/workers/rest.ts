@@ -4,6 +4,7 @@ import { PROFILES, type NetworkProfile } from "../networks.js";
 import { toolArgumentsAreValid } from "../tools/schemas.js";
 import { TASK_CLASSES } from "../tools/get-quote.js";
 import { SUPPORTED_VERIFY_RECEIPT_CHAINS } from "../tools/verify-receipt.js";
+import { WINDOW_DAYS_ALLOWED } from "../tools/cost-per-correct-answer.js";
 import { runTool, type ToolDeps, type ToolName } from "../tools/run.js";
 import { createNodeShim } from "./node-shim.js";
 import { buildOpenApi } from "./openapi.js";
@@ -51,6 +52,7 @@ const INVALID_ARGUMENTS: Record<ToolName, string> = {
   get_quote: `get_quote needs task_class (one of ${[...TASK_CLASSES].join(", ")}) and model.`,
   convert: "convert needs model, and input_tokens and output_tokens as non-negative integers.",
   verify_receipt: `verify_receipt needs chain (one of ${SUPPORTED_VERIFY_RECEIPT_CHAINS.join(", ")}), tx_hash, and a valid touchstone-quote as quote.`,
+  cost_per_correct_answer: `cost_per_correct_answer needs task_class (one of ${[...TASK_CLASSES].join(", ")}); window_days, if given, is one of ${WINDOW_DAYS_ALLOWED.join(", ")}; models, if given, is a list of model ids.`,
 };
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -90,6 +92,12 @@ function queryArgs(tool: ToolName, query: Record<string, string>): Record<string
     }
     case "verify_receipt":
       return {};
+    case "cost_per_correct_answer": {
+      const args = pick(query, ["task_class"]);
+      if (query.window_days !== undefined) args.window_days = tokenCount(query.window_days);
+      if (query.models !== undefined) args.models = query.models.split(",").map((m) => m.trim()).filter((m) => m !== "");
+      return args;
+    }
   }
 }
 
@@ -117,7 +125,7 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
  * calls it unpaid and with no arguments, and a challenge costs the caller nothing. Once a payment is
  * attached, everything that can be known beforehand is checked BEFORE the paywall settles it, so a
  * call that cannot succeed is refused uncharged (the same rule the MCP route keeps): the arguments
- * and, for get_quote and convert, the answer itself, which is then served without computing it twice.
+ * and, for get_quote, convert and cost_per_correct_answer, the answer itself, which is then served without computing it twice.
  * verify_receipt's chain read happens after payment, as on MCP.
  */
 async function serve<E extends object>(
@@ -152,7 +160,7 @@ async function serve<E extends object>(
     if (!toolArgumentsAreValid(tool, args)) {
       return c.json({ error: INVALID_ARGUMENTS[tool], charged: false }, 400);
     }
-    if (tool === "get_quote" || tool === "convert") {
+    if (tool === "get_quote" || tool === "convert" || tool === "cost_per_correct_answer") {
       try {
         precomputed = { value: await runTool(tool, args, toolDeps) };
       } catch (err) {
@@ -209,7 +217,7 @@ async function bodyArgs<E extends object>(c: Context<{ Bindings: E }>): Promise<
 }
 
 /**
- * The REST door to the four tools, plus the OpenAPI document describing it. Mounted next to the MCP
+ * The REST door to the five tools, plus the OpenAPI document describing it. Mounted next to the MCP
  * route by ./index.ts; nothing here changes how /mcp behaves.
  */
 export function createRestApp<E extends object>(d: RestDeps<E>): Hono<{ Bindings: E }> {
@@ -224,6 +232,11 @@ export function createRestApp<E extends object>(d: RestDeps<E>): Hono<{ Bindings
   app.post("/v1/convert", async (c) => serve(d, c, "convert", await bodyArgs(c)));
 
   app.post("/v1/verify-receipt", async (c) => serve(d, c, "verify_receipt", await bodyArgs(c)));
+
+  app.get("/v1/cost-per-correct-answer", (c) =>
+    serve(d, c, "cost_per_correct_answer", queryArgs("cost_per_correct_answer", c.req.query())),
+  );
+  app.post("/v1/cost-per-correct-answer", async (c) => serve(d, c, "cost_per_correct_answer", await bodyArgs(c)));
 
   app.get("/openapi.json", async (c) => {
     const profile = await d.profileFor(c.env);

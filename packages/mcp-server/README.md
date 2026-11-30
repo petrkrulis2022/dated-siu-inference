@@ -1,15 +1,25 @@
 # @touchstone/mcp-server
 
-The four-tool MCP server — build1-spec.md §9. `get_index` is free; `get_quote`, `convert`, and
-`verify_receipt` are paywalled through Circle's Gateway nanopayments (`@circle-fin/x402-batching`),
-settled in USDC.
+The five-tool MCP server — build1-spec.md §9. `get_index` is free; `get_quote`, `convert`,
+`verify_receipt` and `cost_per_correct_answer` are paywalled through Circle's Gateway nanopayments
+(`@circle-fin/x402-batching`), settled in USDC.
 
-| Tool                                          | Returns                                       | Price  |
-| --------------------------------------------- | --------------------------------------------- | ------ |
-| `get_index(version?, date?)`                  | signed print                                  | free   |
-| `get_quote(task_class, model)`                | SIU price, exchange rate, index refs          | $0.001 |
-| `convert(model, input_tokens, output_tokens)` | SIU + USD equivalent                          | $0.001 |
-| `verify_receipt(chain, tx_hash)`              | signed attestation: quoted vs paid vs matched | $0.01  |
+| Tool                                                         | Returns                                                                                        | Price  |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ------ |
+| `get_index(version?, date?)`                                 | signed print                                                                                   | free   |
+| `get_quote(task_class, model)`                               | SIU price, exchange rate, index refs                                                           | $0.001 |
+| `convert(model, input_tokens, output_tokens)`                | SIU + USD equivalent                                                                           | $0.001 |
+| `verify_receipt(chain, tx_hash)`                             | signed attestation: quoted vs paid vs matched                                                  | $0.01  |
+| `cost_per_correct_answer(task_class, window_days?, models?)` | per model for one task class: cost per correct answer, pass rate, latency; print and file refs | $0.002 |
+
+`cost_per_correct_answer` pools the class-cost files the print pipeline writes beside each print's run
+records (`data/runs/<print_id>/class-costs.json`) over the last 1 or 7 printed days (default 7) and ranks
+the models by all-in cost per correct answer (failed instances and attempts included), with the print's
+own class cost, pass rate and median latency beside it, in USD and in SIU at the latest Dated SIU. It
+computes no cost of its own: every figure is the print's pricing of its own executed runs. Its results
+are on the basket's own generated tasks of that class, not on the caller's task, and with 5 instances
+per class per day one day is noisy; the description and every answer say so. A call that cannot succeed
+(no class-cost data in the window, or a model the window does not hold) is answered unpaid.
 
 Transport is Streamable HTTP (`POST /mcp`), not stdio — x402 is an HTTP-status-code protocol, so
 a paywalled tool needs an HTTP layer to hang a `402` off. `verify_receipt`'s on-chain read is live
@@ -258,7 +268,7 @@ paying clients such as Circle's `GatewayClient.pay()` read the paid response wit
 
 ### REST routes (`/v1/*`)
 
-The same four tools as plain HTTP routes, for the x402 marketplaces that list a paid route by its
+The same five tools as plain HTTP routes, for the x402 marketplaces that list a paid route by its
 URL and read its OpenAPI schema (Circle's Agent Marketplace, PayAPI Market, Agentic.market). Served
 by the same Worker (`src/workers/rest.ts`); `/mcp` is unchanged.
 
@@ -268,6 +278,7 @@ by the same Worker (`src/workers/rest.ts`); `/mcp` is unchanged.
 | `GET` or `POST /v1/quote` (`task_class`, `model`)                      | `get_quote`                 | $0.001 |
 | `GET` or `POST /v1/convert` (`model`, `input_tokens`, `output_tokens`) | `convert`                   | $0.001 |
 | `POST /v1/verify-receipt` (`chain`, `tx_hash`, `quote`)                | `verify_receipt`            | $0.01  |
+| `GET` or `POST /v1/cost-per-correct-answer` (`task_class`, `window_days?`, `models?`; `models` comma-separated in a query) | `cost_per_correct_answer` | $0.002 |
 | `GET /openapi.json`                                                    | the OpenAPI 3.1 description | free   |
 
 Same paywall as MCP (same prices, networks, Kite floor, settlement log), and no MCP session is

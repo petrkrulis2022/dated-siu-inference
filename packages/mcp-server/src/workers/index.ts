@@ -4,6 +4,11 @@ import { TOOL_PRICES, extractToolCallArguments, extractToolCallName } from "../p
 import { PROFILES, resolveProfile } from "../networks.js";
 import { getQuoteTool, type GetQuoteInput } from "../tools/get-quote.js";
 import { convertTool, type ConvertInput } from "../tools/convert.js";
+import {
+  costPerCorrectAnswerTool,
+  loadCostPerCorrectAnswerData,
+  type CostPerCorrectAnswerInput,
+} from "../tools/cost-per-correct-answer.js";
 import { createNodeShim } from "./node-shim.js";
 import { TouchstoneMcpAgent } from "./mcp-agent.js";
 import { githubDataSource } from "./data-source.js";
@@ -54,10 +59,11 @@ app.use(
  * writes data/runs/<print_id>/index.json, get_quote stops depending on GitHub's Contents API (the
  * actual thing that can fail here). Until then: a buyer paying for a call that errors is the worst
  * first impression this service can give, so this trades one extra (cached) read for never charging
- * for a failure. convert was added 2026-10-24: it fails the same way for a model the print excludes.
+ * for a failure. convert was added 2026-10-24: it fails the same way for a model the print excludes. cost_per_correct_answer
+ * (2026-11-30) fails when the window has no class-cost data or names a model it does not hold.
  */
 async function paidCallWouldSucceed(
-  toolName: "get_quote" | "convert",
+  toolName: "get_quote" | "convert" | "cost_per_correct_answer",
   args: Record<string, unknown>,
   env: Env,
 ): Promise<boolean> {
@@ -68,6 +74,10 @@ async function paidCallWouldSucceed(
     const snapshot = await dataSource.loadPriceSnapshot(print.price_snapshot_ref);
     if (toolName === "convert") {
       convertTool(args as unknown as ConvertInput, print, snapshot);
+    } else if (toolName === "cost_per_correct_answer") {
+      const input = args as unknown as CostPerCorrectAnswerInput;
+      const { days, daysWithoutData, rate } = await loadCostPerCorrectAnswerData(input, dataSource);
+      costPerCorrectAnswerTool(input, days, daysWithoutData, rate);
     } else {
       const input = args as unknown as GetQuoteInput;
       const allRecords = await dataSource.loadRunRecords(print.print_id);
@@ -135,7 +145,7 @@ app.post("/mcp", async (c) => {
     return forwardToAgent();
   }
 
-  if (toolName === "get_quote" || toolName === "convert") {
+  if (toolName === "get_quote" || toolName === "convert" || toolName === "cost_per_correct_answer") {
     const args = extractToolCallArguments(body);
     if (
       typeof args === "object" &&

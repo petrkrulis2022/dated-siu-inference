@@ -28,6 +28,7 @@ const TOOLS: ToolRow[] = [
   { name: "get_quote", args: "task_class, model" },
   { name: "convert", args: "model, input_tokens, output_tokens" },
   { name: "verify_receipt", args: "chain, tx_hash" },
+  { name: "cost_per_correct_answer", args: "task_class, window_days?, models?" },
 ];
 
 interface TryItHereTool {
@@ -69,7 +70,7 @@ export function renderForAgentsPage(chains: ChainInfo[] = [], siu: SiuPrices = {
 
   return `<div class="headline">
   <div class="label">For agents</div>
-  <p class="note">Touchstone Assay's four MCP tools. <code>get_index</code> is free; the paid tools
+  <p class="note">Touchstone Assay's five MCP tools. <code>get_index</code> is free; the paid tools
   settle in real ${esc(paymentNetworksText())}.</p>
 </div>
 
@@ -93,7 +94,11 @@ export function renderForAgentsPage(chains: ChainInfo[] = [], siu: SiuPrices = {
   </div>
   <p class="note">Prices settle in ${esc(paymentNetworksText())}: an x402 402 challenge, paid, then
   the tool result. <code>verify_receipt</code> is not available on mainnet yet; a call to it there is
-  answered without charge. Each 402 also states the price in mSIU at the latest Commodity print, in a
+  answered without charge. <code>cost_per_correct_answer</code> ranks the models of one task class (T1
+  structured extraction, T2 long-context lookup, T3 code) by cost per correct answer, with pass rate and
+  latency, pooled over the last 7 printed days; the results are on Touchstone Assay's own generated
+  benchmark tasks of that class, not on your task, and each model runs 5 instances per class per day,
+  so one day is noisy. Each 402 also states the price in mSIU at the latest Commodity print, in a
   <code>touchstone</code> block beside the USDC amount
   (<a href="${esc(SIU_PRICE_DOCS_URL)}">how it is computed</a>).</p>
 </section>
@@ -154,7 +159,7 @@ node verify-print.mjs 2026-10-14</pre>
     ).join("\n    ")}
   </div>
   <p class="note">Free, read-only, no exceptions — never <code>get_quote</code>,
-  <code>convert</code>, or <code>verify_receipt</code>, which stay paid, on the remote server
+  <code>convert</code>, <code>verify_receipt</code> or <code>cost_per_correct_answer</code>, which stay paid, on the remote server
   only. These three call the same live MCP server as the config above. If your browser or agent
   supports <a href="https://webmachinelearning.github.io/webmcp/">WebMCP</a> — an experimental
   W3C Community Group proposal, not yet a shipped standard — they're also registered directly

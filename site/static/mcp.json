@@ -29,6 +29,12 @@
       "description": "Reads an on-chain settlement and returns a signed attestation of quoted vs. paid.",
       "price_usd": "0.01",
       "free": false
+    },
+    {
+      "name": "cost_per_correct_answer",
+      "description": "Cost per correct answer, pass rate and latency per model for one task class, over the last 7 printed days; on Touchstone Assay's own benchmark tasks, not yours.",
+      "price_usd": "0.002",
+      "free": false
     }
   ],
   "repository": "https://github.com/petrkrulis2022/dated-siu-inference",

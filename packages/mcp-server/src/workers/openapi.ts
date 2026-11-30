@@ -3,6 +3,7 @@ import { TOOL_PRICES } from "../paywall.js";
 import { PROFILES, type NetworkProfile } from "../networks.js";
 import { TASK_CLASSES } from "../tools/get-quote.js";
 import { SUPPORTED_VERIFY_RECEIPT_CHAINS } from "../tools/verify-receipt.js";
+import { DEFAULT_WINDOW_DAYS, WINDOW_DAYS_ALLOWED } from "../tools/cost-per-correct-answer.js";
 import type { ToolName } from "../tools/run.js";
 
 export type OpenApiDocument = Record<string, unknown>;
@@ -75,6 +76,28 @@ const OUTPUT_SCHEMAS: Record<ToolName, Schema> = {
     ],
     additionalProperties: true,
   },
+  cost_per_correct_answer: object(
+    {
+      task_class: str("T1, T2 or T3."),
+      task_class_name: str("The class in words."),
+      window_days: { type: "integer", description: "Printed days pooled." },
+      prints: {
+        type: "array",
+        description: "The prints pooled: id, date, signed body hash, and the repository paths of the print and its class-cost file.",
+        items: { type: "object", additionalProperties: true },
+      },
+      days_without_data: { type: "array", items: { type: "string" }, description: "Printed days in the window with no class-cost file." },
+      siu_rate: object({ print_id: str("The latest print."), usd_per_siu: str("Its Dated SIU, USD per SIU.") }, ["print_id", "usd_per_siu"]),
+      rows: {
+        type: "array",
+        description:
+          "One row per model, ranked by all_in_cost_per_pass_usd: days_measured, instances, passing_instances, pass_rate, attempts, class_cost_usd/_siu, all_in_cost_per_pass_usd/_siu, median_latency_ms, and a note when a figure is missing.",
+        items: { type: "object", additionalProperties: true },
+      },
+      caveats: { type: "array", items: { type: "string" }, description: "What the numbers are and are not." },
+    },
+    ["task_class", "window_days", "prints", "siu_rate", "rows", "caveats"],
+  ),
 };
 
 const jsonContent = (schema: Schema) => ({ "application/json": { schema } });
@@ -100,7 +123,7 @@ function paidResponses(tool: ToolName): Record<string, unknown> {
     },
     "422": {
       description:
-        "The arguments are well formed but the tool cannot answer them (for example a model the print excludes). Nothing is charged for get_quote and convert.",
+        "The arguments are well formed but the tool cannot answer them (for example a model the print excludes). Nothing is charged for get_quote, convert and cost_per_correct_answer.",
       content: jsonContent(ERROR_SCHEMA),
     },
   };
@@ -171,6 +194,39 @@ const convertBody: Schema = object(
     output_tokens: { type: "integer", minimum: 0 },
   },
   ["model", "input_tokens", "output_tokens"],
+);
+
+const costPerCorrectParams = (): Schema[] => [
+  {
+    name: "task_class",
+    in: "query",
+    required: true,
+    description: "T1 structured extraction, T2 long-context lookup, or T3 code.",
+    schema: { type: "string", enum: [...TASK_CLASSES] },
+  },
+  {
+    name: "window_days",
+    in: "query",
+    required: false,
+    description: `Printed days to pool; default ${DEFAULT_WINDOW_DAYS}.`,
+    schema: { type: "integer", enum: [...WINDOW_DAYS_ALLOWED] },
+  },
+  {
+    name: "models",
+    in: "query",
+    required: false,
+    description: "Comma-separated model ids; default every constituent.",
+    schema: { type: "string" },
+  },
+];
+
+const costPerCorrectBody: Schema = object(
+  {
+    task_class: { type: "string", enum: [...TASK_CLASSES] },
+    window_days: { type: "integer", enum: [...WINDOW_DAYS_ALLOWED] },
+    models: { type: "array", items: { type: "string" } },
+  },
+  ["task_class"],
 );
 
 const verifyReceiptBody: Schema = object(
@@ -286,6 +342,32 @@ export function buildOpenApi(options: {
     };
   }
 
+  if (offered("cost_per_correct_answer")) {
+    const description = paidDescription(
+      "cost_per_correct_answer",
+      "Which model gives correct answers cheapest for one task class: cost per correct answer, pass rate and latency per model, pooled over the last printed days. Results are on Touchstone Assay's own generated benchmark tasks of that class, not on your task.",
+      profile,
+    );
+    paths["/v1/cost-per-correct-answer"] = {
+      get: {
+        operationId: "getCostPerCorrectAnswer",
+        summary: "Rank models by cost per correct answer for one task class",
+        description,
+        "x-price-usd": usd("cost_per_correct_answer"),
+        parameters: costPerCorrectParams(),
+        responses: paidResponses("cost_per_correct_answer"),
+      },
+      post: {
+        operationId: "postCostPerCorrectAnswer",
+        summary: "Rank models by cost per correct answer for one task class",
+        description,
+        "x-price-usd": usd("cost_per_correct_answer"),
+        requestBody: { required: true, content: jsonContent(costPerCorrectBody) },
+        responses: paidResponses("cost_per_correct_answer"),
+      },
+    };
+  }
+
   if (offered("verify_receipt")) {
     paths["/v1/verify-receipt"] = {
       post: {
@@ -318,7 +400,7 @@ export function buildOpenApi(options: {
       description:
         `Touchstone Assay publishes Dated SIU, ${DATED_SIU_PHRASE}, as a signed daily print. ` +
         "GET /v1/index returns the print and is free. The other routes are paid per call in USDC over x402: until a payment is attached they answer HTTP 402 with the price and the networks accepted. " +
-        "The same four tools are also served over MCP at /mcp.",
+        "The same five tools are also served over MCP at /mcp.",
       "x-touchstone-networks": networks,
       "x-touchstone-network-profile": profile,
     },

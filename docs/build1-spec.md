@@ -17,7 +17,7 @@ Workflow per milestone: open the milestone prompt from the appendix, paste into 
 
 ## 1. Scope and non-goals
 
-**In scope:** the SIU-2026a basket; the measurement harness; price scrapers; the print pipeline with signing and publication; a public index page; the four-tool MCP server behind x402 payment; the `touchstone-quote` specification; the agentic-settlement metadata specification; a non-custodial escrow contract on Base; a listing on the Circle for Agents marketplace; demo buyer/seller agents.
+**In scope:** the SIU-2026a basket; the measurement harness; price scrapers; the print pipeline with signing and publication; a public index page; the five-tool MCP server behind x402 payment; the `touchstone-quote` specification; the agentic-settlement metadata specification; a non-custodial escrow contract on Base; a listing on the Circle for Agents marketplace; demo buyer/seller agents.
 
 **Explicitly not in scope:** any token (wSIU, SIUSD); the SIU/hr lender surface; the Solana port; the simulation; provider credits; anything requiring a partner conversation. Those are builds 2–3 and phase 2.
 
@@ -37,7 +37,7 @@ touchstone-assay/
     prices/          scrapers, model registry, price snapshots
     print/           index computation, canonicalisation, signing
     sdk/             touchstone-quote types, quote builder/validator, receipt verifier
-    mcp-server/      four tools + x402 paywall (Circle gateway)
+    mcp-server/      five tools + x402 paywall (Circle gateway)
     contracts/       Solidity: TouchstoneEscrow, TouchstoneAttestation (Foundry)
     agents/          demo buyer + seller agents
   data/
@@ -163,14 +163,17 @@ Publish alongside it `docs/settlement-metadata.md`: the seller's ERC-8004 identi
 
 ## 9. MCP server
 
-Four tools. Discovery via the MCP registries (official registry, Smithery, Glama, PulseMCP, mcp.so) and the Circle for Agents marketplace.
+Five tools (the fifth, `cost_per_correct_answer`, added on the owner's decision of 2026-11-30). Discovery via the MCP registries (official registry, Smithery, Glama, PulseMCP, mcp.so) and the Circle for Agents marketplace.
 
-| Tool                                          | Returns                                       | Price  |
-| --------------------------------------------- | --------------------------------------------- | ------ |
-| `get_index(version?, date?)`                  | signed print                                  | free   |
-| `get_quote(task_class, model)`                | SIU price, exchange rate, index refs          | $0.001 |
-| `convert(model, input_tokens, output_tokens)` | SIU + USD equivalent                          | $0.001 |
-| `verify_receipt(chain, tx_hash)`              | signed attestation: quoted vs paid vs matched | $0.01  |
+| Tool                                                         | Returns                                                                                        | Price  |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ------ |
+| `get_index(version?, date?)`                                 | signed print                                                                                   | free   |
+| `get_quote(task_class, model)`                               | SIU price, exchange rate, index refs                                                           | $0.001 |
+| `convert(model, input_tokens, output_tokens)`                | SIU + USD equivalent                                                                           | $0.001 |
+| `verify_receipt(chain, tx_hash)`                             | signed attestation: quoted vs paid vs matched                                                  | $0.01  |
+| `cost_per_correct_answer(task_class, window_days?, models?)` | per model for one task class: cost per correct answer, pass rate, latency; print and file refs | $0.002 |
+
+`cost_per_correct_answer` reads the class-cost files the print pipeline writes beside each print's run records (`data/runs/<print_id>/class-costs.json`: unsigned, derived from the same executed runs and pricing as the print) and pools them over the last 1 or 7 printed days. Its results are on the basket's own generated tasks of that class, not on the caller's task, and with 5 instances per class per day one day is noisy; its description says so.
 
 Paywall via Circle's `@circle-fin/x402-batching` gateway middleware — settles in USDC, batches, credits the gateway balance. The product pays for itself through its own protocol, which is also the demo.
 

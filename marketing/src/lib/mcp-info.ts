@@ -59,6 +59,10 @@ export const MCP_TOOLS: McpToolInfo[] = [
   paid("get_quote", "SIU price and USD equivalent for one call of a task class against a model."),
   paid("convert", "SIU + USD equivalent for a specific token count against a model."),
   paid("verify_receipt", "Reads an on-chain settlement and returns a signed attestation of quoted vs. paid."),
+  paid(
+    "cost_per_correct_answer",
+    "Cost per correct answer, pass rate and latency per model for one task class, over the last 7 printed days; on Touchstone Assay's own benchmark tasks, not yours.",
+  ),
 ];
 
 /** One sentence on where payment settles, for pages that state it in prose. */
