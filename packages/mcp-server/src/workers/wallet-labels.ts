@@ -65,6 +65,24 @@ export const WALLET_LABELS: readonly LabelledWallet[] = [
     since: "2026-11-26",
   },
   {
+    address: "0xf1c6F71F7AB35a8BeDBe0e38c389e56C58DFaa04",
+    label: "internal",
+    note: "anchor relayer: pays gas to post prints on Base and Arc mainnet",
+    since: "2026-11-28",
+  },
+  {
+    address: "0x4806FaC1AEECb4Ff14330104bC27Af2d0a364bC1",
+    label: "internal",
+    note: "spare print publisher key (mainnet), kept for a later rotation; holds no funds",
+    since: "2026-11-28",
+  },
+  {
+    address: "0x9778A011F40704E2cDc3b22c3b2484Ce110EC472",
+    label: "internal",
+    note: "anchor admin: can only replace the print publisher on the V2 attestation contracts",
+    since: "2026-11-28",
+  },
+  {
     address: "0xCb8aAFb794B52AB421550257aC95fBd7d415dd5D",
     label: "internal",
     note: "Kite settler (pays Kite gas)",
