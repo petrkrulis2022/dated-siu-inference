@@ -51,6 +51,26 @@ describe("recordChallenge", () => {
     });
   });
 
+  it("also counts each 402 by day, tool and listing in the settlement database, for the weekly report", async () => {
+    const u = usage();
+    const c = ctx();
+    const counted: unknown[][] = [];
+    const SETTLEMENTS = {
+      prepare: (sql: string) => ({
+        bind: (...args: unknown[]) => ({
+          run: async () => {
+            expect(sql).toMatch(/^INSERT INTO calls_daily/);
+            counted.push(args);
+            return { success: true };
+          },
+        }),
+      }),
+    };
+    recordChallenge({ USAGE: u.USAGE as never, SETTLEMENTS: SETTLEMENTS as never }, c.ctx, "convert", "mainnet", true, undefined, "x402scan");
+    await Promise.all(c.pending);
+    expect(counted).toEqual([[new Date().toISOString().slice(0, 10), "convert", "x402scan", "challenge"]]);
+  });
+
   it("never throws or rejects when logging fails", async () => {
     const c = ctx();
     expect(() =>

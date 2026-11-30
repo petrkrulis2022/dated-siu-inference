@@ -11,17 +11,19 @@ const PAYMENT: PaymentInfo = {
 function env(options: { usageThrows?: boolean; withDb?: boolean } = {}) {
   const points: unknown[] = [];
   const rows: unknown[][] = [];
+  const counts: unknown[][] = [];
   const usage = {
     writeDataPoint: (point: unknown) => {
       if (options.usageThrows) throw new Error("Analytics Engine unavailable");
       points.push(point);
     },
   };
+  // Settlement rows and the daily call counts (./calls-daily.ts) go to the same database; kept apart here.
   const SETTLEMENTS = {
-    prepare: () => ({
+    prepare: (sql: string) => ({
       bind: (...args: unknown[]) => ({
         run: async () => {
-          rows.push(args);
+          (sql.startsWith("INSERT INTO calls_daily") ? counts : rows).push(args);
           return { success: true };
         },
       }),
@@ -30,6 +32,7 @@ function env(options: { usageThrows?: boolean; withDb?: boolean } = {}) {
   return {
     points,
     rows,
+    counts,
     env: { USAGE: usage, SETTLEMENTS: options.withDb === false ? undefined : SETTLEMENTS } as never,
   };
 }
@@ -40,14 +43,48 @@ function ctx() {
 }
 
 describe("recordCall", () => {
-  it("writes a usage point for a free call and no settlement row", async () => {
+  it("writes a usage point and a free-call count for a free call, and no settlement row", async () => {
     const e = env();
     const c = ctx();
-    recordCall(e.env, c.ctx, "get_index", undefined, []);
+    recordCall(e.env, c.ctx, "get_index", undefined, [], "registry");
     await Promise.all(c.pending);
     expect(e.points).toHaveLength(1);
-    expect(c.pending).toHaveLength(0);
     expect(e.rows).toHaveLength(0);
+    expect(e.counts).toEqual([[new Date().toISOString().slice(0, 10), "get_index", "registry", "free"]]);
+  });
+
+  it("counts a paid call as paid, under its listing, beside its settlement row", async () => {
+    const e = env();
+    const c = ctx();
+    recordCall(e.env, c.ctx, "get_quote", PAYMENT, ["eip155:2366"], "mcprush");
+    await Promise.all(c.pending);
+    expect(e.rows).toHaveLength(1);
+    expect(e.counts).toEqual([[new Date().toISOString().slice(0, 10), "get_quote", "mcprush", "paid"]]);
+  });
+
+  it("a failing call count never fails the call, and the settlement row is still written", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const e = env();
+    const c = ctx();
+    const failingCounts = {
+      USAGE: (e.env as { USAGE: unknown }).USAGE,
+      SETTLEMENTS: {
+        prepare: (sql: string) => ({
+          bind: (...args: unknown[]) => ({
+            run: async () => {
+              if (sql.startsWith("INSERT INTO calls_daily")) throw new Error("no such table: calls_daily");
+              e.rows.push(args);
+              return { success: true };
+            },
+          }),
+        }),
+      },
+    } as never;
+    expect(() => recordCall(failingCounts, c.ctx, "get_quote", PAYMENT, [])).not.toThrow();
+    await expect(Promise.all(c.pending)).resolves.toBeDefined();
+    expect(e.rows).toHaveLength(1);
+    expect(spy).toHaveBeenCalledWith("call count write failed:", expect.any(Error));
+    spy.mockRestore();
   });
 
   it("writes the usage point and one settlement row for a paid call, routed by network", async () => {

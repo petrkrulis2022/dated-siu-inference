@@ -21,4 +21,10 @@ export type WorkerEnv = Env & {
   CIRCLE_LIVE_API_KEY?: string;
   /** The settlement log (D1 `touchstone-settlements`); absent means payments are simply not logged. */
   SETTLEMENTS?: D1Database;
+  /**
+   * Worker secret: the inbox the weekly calls-by-listing report goes to (./weekly-report.ts). Set with
+   * `wrangler secret put REPORT_TO`; never in wrangler.jsonc or the repository, never logged. Unset
+   * means the report is skipped.
+   */
+  REPORT_TO?: string;
 };

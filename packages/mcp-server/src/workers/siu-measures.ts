@@ -1,4 +1,5 @@
-import type { AnalyticsEngineDataset } from "@cloudflare/workers-types";
+import type { AnalyticsEngineDataset, D1Database } from "@cloudflare/workers-types";
+import { countCall, utcDay } from "./calls-daily.js";
 
 /**
  * The measures behind the SIU price in 402s (owner's approval, 2026-11-26), written to the same
@@ -16,6 +17,8 @@ import type { AnalyticsEngineDataset } from "@cloudflare/workers-types";
 
 interface UsageEnv {
   USAGE: AnalyticsEngineDataset;
+  /** The settlement database, for the daily per-listing count of 402s (./calls-daily.ts). Optional. */
+  SETTLEMENTS?: D1Database;
 }
 
 interface Ctx {
@@ -65,6 +68,12 @@ export function recordChallenge(
     doubles: [1],
     indexes: ["challenge"],
   }));
+  // The weekly report counts 402s by listing: agents that reached a price, paid or not.
+  ctx.waitUntil(
+    countCall(env.SETTLEMENTS, { day: utcDay(new Date()), tool, via: channel, kind: "challenge" }, (err) =>
+      console.error("challenge count write failed:", err),
+    ),
+  );
 }
 
 /** One paid call made inside an MCP session; nothing is written without a session. */

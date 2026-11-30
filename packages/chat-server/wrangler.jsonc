@@ -42,7 +42,11 @@
   "vars": {
     "CHAT_DAILY_CEILING_USD": "3.00",
     "CHAT_MODEL": "claude-haiku-4-5-20251001",
-    "MCP_SERVER_URL": "https://mcp.touchstoneassay.com/mcp",
+    // This Worker's own get_index lookups and health check, tagged so the MCP server's weekly
+    // report counts them as Touchstone's own traffic (src/workers/index.ts, McpUrls).
+    "MCP_SERVER_URL": "https://mcp.touchstoneassay.com/mcp?via=touchstone",
+    // The address shown to visitors: untagged, so their agents' calls are never counted as ours.
+    "MCP_PUBLIC_URL": "https://mcp.touchstoneassay.com/mcp",
     "SITE_URL": "https://prints.touchstoneassay.com",
     "CONSOLE_URL": "https://console.touchstoneassay.com"
   }

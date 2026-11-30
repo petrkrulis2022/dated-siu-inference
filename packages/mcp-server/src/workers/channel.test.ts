@@ -29,6 +29,9 @@ describe("channelFrom", () => {
 
   it("knows the listings the owner is putting it on", () => {
     expect(CHANNELS).toEqual(expect.arrayContaining(["registry", "glama", "mcprush", "circle"]));
+    // Touchstone's own services, so the weekly report can keep them out of listing traffic.
+    expect(CHANNELS).toContain("touchstone");
+    expect(channelFrom("https://mcp.touchstoneassay.com/mcp?via=touchstone")).toBe("touchstone");
   });
 
   it("knows the daily tweet's tag, x, and still files a longer x-only tag under other", () => {

@@ -46,6 +46,17 @@
   // tools. No request bodies, no PII. See src/workers/analytics.ts.
   "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "touchstone_mcp_usage" }],
 
+  // The weekly calls-by-listing email (src/workers/weekly-report.ts; owner's decision, 2026-11-30):
+  // Cloudflare Email Service, sending only as reports@touchstoneassay.com (the domain is onboarded
+  // for Email Sending). No destination here on purpose: the recipient is the Worker secret REPORT_TO,
+  // so the inbox address never appears in this public repository.
+  "send_email": [
+    { "name": "REPORT_EMAIL", "allowed_sender_addresses": ["reports@touchstoneassay.com"] },
+  ],
+
+  // Mondays 07:07 UTC: the report for the Monday-to-Monday week that just ended.
+  "triggers": { "crons": ["7 7 * * 1"] },
+
   // Custom Domains route every path on the hostname to this Worker automatically — no wildcard
   // or path segment is allowed in the pattern (unlike a plain Route).
   "routes": [{ "pattern": "mcp.touchstoneassay.com", "custom_domain": true }],

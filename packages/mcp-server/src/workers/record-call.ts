@@ -1,4 +1,5 @@
 import { logToolCall } from "./analytics.js";
+import { countCall, utcDay } from "./calls-daily.js";
 import { logSettlement, routeFor } from "./settlement-log.js";
 import type { WorkerEnv } from "./worker-env.js";
 
@@ -17,9 +18,10 @@ export function paymentFrom(req: unknown): PaymentInfo | undefined {
 
 /**
  * Observability for one served call, shared by the MCP route and the REST routes: a usage data point
- * for every call, and a settlement-log row for every PAID one. It must never be able to break the
- * actual service — a write failure, or a binding being unavailable at all, is logged and swallowed,
- * never thrown. The settlement row is written after the response is on its way (waitUntil).
+ * and a daily per-listing count (./calls-daily.ts, for the weekly report) for every call, and a
+ * settlement-log row for every PAID one. It must never be able to break the actual service — a write
+ * failure, or a binding being unavailable at all, is logged and swallowed, never thrown. The D1
+ * writes happen after the response is on its way (waitUntil).
  */
 export function recordCall(
   env: Pick<WorkerEnv, "USAGE" | "SETTLEMENTS">,
@@ -35,6 +37,14 @@ export function recordCall(
   } catch (err) {
     console.error("usage logging failed:", err);
   }
+
+  ctx.waitUntil(
+    countCall(
+      env.SETTLEMENTS,
+      { day: utcDay(new Date()), tool, via: channel, kind: payment?.network ? "paid" : "free" },
+      (err) => console.error("call count write failed:", err),
+    ),
+  );
 
   if (payment?.network) {
     ctx.waitUntil(
