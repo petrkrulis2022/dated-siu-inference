@@ -1,0 +1,39 @@
+{
+  "id": "a01e6c7f-c2b5-9876-8cad-51cbcab71f93",
+  "object": "chat.completion",
+  "created": 1796086699,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"tracking_id\":\"SH-A43982\",\"origin_city\":\"Gdansk\",\"destination_city\":\"Lisbon\",\"weight_kg\":298,\"status\":\"in_transit\",\"priority\":\"express\"}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nI found the shipment details in the report. The record is SH-A43982 from Gdansk to Lisbon, weighing 298 kg with express priority and status in_transit.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2144,
+    "completion_tokens": 46,
+    "total_tokens": 2448,
+    "prompt_tokens_details": {
+      "text_tokens": 2144,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1408
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 258,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 40000000
+  },
+  "system_fingerprint": "fp_6df9974d3109903b",
+  "service_tier": "default"
+}

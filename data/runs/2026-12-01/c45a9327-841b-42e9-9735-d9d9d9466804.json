@@ -1,0 +1,20 @@
+{
+  "run_id": "c45a9327-841b-42e9-9735-d9d9d9466804",
+  "model_id": "mistral-small-3.2-24b-instruct",
+  "task_class": "T3",
+  "instance_id": "T3-01",
+  "seed": 173613516,
+  "attempt": 1,
+  "usage": {
+    "input": 142,
+    "output": 68,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 5418,
+  "gate_passed": true,
+  "raw_response_ref": "c45a9327-841b-42e9-9735-d9d9d9466804.raw.json",
+  "deviations": [],
+  "service_tier": null,
+  "billed_usd": "0.00003318"
+}

@@ -1,0 +1,39 @@
+{
+  "id": "30b861bc-60d2-408a-8f43-266d27105dc8",
+  "object": "chat.completion",
+  "created": 1796086703,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "6BE2FA\n1BFC5F\n0034DF\n2F9AB0",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nFour access codes were found for the southern, upper, lower, and northern annexes.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22200,
+    "completion_tokens": 20,
+    "total_tokens": 22572,
+    "prompt_tokens_details": {
+      "text_tokens": 22200,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 352,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 449040000
+  },
+  "system_fingerprint": "fp_30a3f398e5",
+  "service_tier": "default"
+}

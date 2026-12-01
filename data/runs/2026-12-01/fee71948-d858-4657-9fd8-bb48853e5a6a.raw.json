@@ -1,0 +1,39 @@
+{
+  "id": "f1b21fd9-d64d-921e-bb79-2bf3072113d5",
+  "object": "chat.completion",
+  "created": 1796086709,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "6433C1\nFB13EA\n5C6C07\nA31D5E",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nFour access codes were found: 6433C1, FB13EA, 5C6C07, and A31D5E. The document is being checked for additional codes.\n\nThe document ends after the fourth code. No additional access codes were found.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22913,
+    "completion_tokens": 20,
+    "total_tokens": 23322,
+    "prompt_tokens_details": {
+      "text_tokens": 22913,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 389,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 465520000
+  },
+  "system_fingerprint": "fp_30a3f398e5",
+  "service_tier": "default"
+}

@@ -1,0 +1,39 @@
+{
+  "id": "298fa2fd-80c1-9d18-845e-3f24d9a7a616",
+  "object": "chat.completion",
+  "created": 1796086708,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "C78246\n2AFAA1\n523223\n31B30C",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nI found four access codes: C78246, 2AFAA1, 523223, and 31B30C. I am checking for more.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22270,
+    "completion_tokens": 16,
+    "total_tokens": 22783,
+    "prompt_tokens_details": {
+      "text_tokens": 22270,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 497,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 458900000
+  },
+  "system_fingerprint": "fp_6df9974d3109903b",
+  "service_tier": "default"
+}
