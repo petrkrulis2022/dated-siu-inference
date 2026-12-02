@@ -44,4 +44,12 @@ describe("classifyVisitor", () => {
       }),
     ).toBe("unknown");
   });
+
+  it("counts a browser on any of the sites the widget is embedded on as human, and a browser elsewhere as unknown", () => {
+    const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+    const sites = [SITE, "https://touchstoneassay.com"];
+    expect(classifyVisitor({ userAgent: ua, originOrReferer: "https://touchstoneassay.com", expectedOrigin: sites })).toBe("human");
+    expect(classifyVisitor({ userAgent: ua, originOrReferer: `${SITE}/2026-12-02`, expectedOrigin: sites })).toBe("human");
+    expect(classifyVisitor({ userAgent: ua, originOrReferer: "https://example.com", expectedOrigin: sites })).toBe("unknown");
+  });
 });

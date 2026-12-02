@@ -45,8 +45,11 @@ export { ChatBudgetTracker } from "./chat-budget-tracker.js";
 // types`, hand-patched for ANTHROPIC_API_KEY — see that file's own doc comment), matching the
 // convention already established in packages/mcp-server/src/workers/mcp-agent.ts.
 
+/** The main site, where the widget is embedded too since 2026-12-02 (owner's go); SITE_URL is the prints site. */
+const MAIN_SITE_ORIGIN = "https://touchstoneassay.com";
 const ALLOWED_ORIGINS = new Set([
   "https://prints.touchstoneassay.com",
+  MAIN_SITE_ORIGIN,
   "https://console.touchstoneassay.com",
 ]);
 const MAX_MESSAGE_LENGTH = 2000;
@@ -95,7 +98,7 @@ app.post("/chat", async (c) => {
   const visitorType = classifyVisitor({
     userAgent,
     originOrReferer,
-    expectedOrigin: c.env.SITE_URL,
+    expectedOrigin: [c.env.SITE_URL, MAIN_SITE_ORIGIN],
   });
 
   const existing = await getConversation(c.env.CHAT_DB, sessionId);

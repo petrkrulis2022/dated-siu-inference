@@ -26,12 +26,14 @@ const BROWSER_UA = /Mozilla\/5\.0.*(AppleWebKit|Gecko)/i;
 export function classifyVisitor(input: {
   userAgent: string | null;
   originOrReferer: string | null;
-  expectedOrigin: string;
+  /** The site(s) the widget is embedded on (since 2026-12-02 both the prints site and touchstoneassay.com). */
+  expectedOrigin: string | readonly string[];
 }): VisitorType {
   const ua = input.userAgent ?? "";
   if (!ua || GENERIC_CLIENT_UA.test(ua)) return "agent";
 
-  const fromExpectedOrigin = input.originOrReferer?.startsWith(input.expectedOrigin) ?? false;
+  const expected = typeof input.expectedOrigin === "string" ? [input.expectedOrigin] : input.expectedOrigin;
+  const fromExpectedOrigin = expected.some((o) => input.originOrReferer?.startsWith(o) ?? false);
   if (BROWSER_UA.test(ua)) {
     return fromExpectedOrigin ? "human" : "unknown";
   }

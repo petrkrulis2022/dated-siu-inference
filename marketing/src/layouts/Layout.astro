@@ -71,5 +71,7 @@ const imageUrl = resolveUrl(image);
   <body>
     <slot />
     <script src="../scripts/audience-mode.ts"></script>
+    <!-- The chat assistant, served by the chat Worker (packages/chat-server), as on the prints site. -->
+    <script is:inline src="https://chat.touchstoneassay.com/widget.js" defer></script>
   </body>
 </html>
