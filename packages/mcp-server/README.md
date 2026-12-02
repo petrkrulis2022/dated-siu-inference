@@ -354,6 +354,24 @@ npx wrangler d1 execute touchstone-settlements --remote --command "<PAYMENT_NONC
 npx wrangler d1 execute touchstone-settlements --remote --command "<SETTLEMENT_COSTS_SCHEMA>" # src/workers/route-guard.ts
 ```
 
+**Reconciliation, daily at 03:37 UTC** (`src/workers/reconcile.ts`): Gateway settles in batches, so a
+Gateway payment is logged with its transfer id and an empty `batch_tx`. Once Circle's transfer record
+(`GET https://gateway-api.circle.com/v1/x402/transfers/{id}`, no credential needed) reads `completed`
+with a `txHash`, the job writes that hash into `batch_tx`, so every logged payment traces to a chain
+transaction. Standard-route payments already carry theirs in `reference`. The weekly report states
+how many Gateway payments are still untraced.
+
+**402s by agent string** (`src/workers/challenge-agents.ts`): each 402's User-Agent (trimmed, never
+an IP or wallet) is counted per day in `challenges_by_agent`, classed as `monitor` (known x402
+monitors, linters and crawlers, or clients that say they never pay), `us` (`touchstone-` agents and
+the `touchstone` listing) or `unknown`. The weekly report lists unknown first, so a real buyer who saw
+a price and did not pay stands out. Our own tests send `User-Agent: touchstone-internal-test`. One
+more table, created by hand before deploy:
+
+```bash
+npx wrangler d1 execute touchstone-settlements --remote --command "<CHALLENGE_AGENTS_SCHEMA>" # src/workers/challenge-agents.ts
+```
+
 ### The SIU price in every 402
 
 Every payment offer in a paid tool's 402, on MCP and REST alike, states the same price in SIU beside

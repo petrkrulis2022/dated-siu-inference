@@ -36,6 +36,8 @@ export interface RestDeps<E> {
     profile: NetworkProfile,
     siuPriced: boolean,
     channel: string,
+    /** The client's User-Agent, for the weekly 402s-by-agent line. */
+    userAgent?: string,
   ): void;
 }
 
@@ -200,6 +202,7 @@ async function serve<E extends object>(
         profile,
         siuPricedFrom(shim.req) ?? false,
         channel,
+        c.req.header("user-agent"),
       );
     }
     return new Response(challenge?.body ?? "", {

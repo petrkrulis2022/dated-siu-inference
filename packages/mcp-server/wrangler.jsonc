@@ -55,7 +55,8 @@
   ],
 
   // Mondays 07:07 UTC: the report for the Monday-to-Monday week that just ended.
-  "triggers": { "crons": ["7 7 * * 1"] },
+  // Daily 03:37 UTC: Gateway reconciliation, filling each payment's batch transaction (src/workers/reconcile.ts).
+  "triggers": { "crons": ["7 7 * * 1", "37 3 * * *"] },
 
   // Custom Domains route every path on the hostname to this Worker automatically — no wildcard
   // or path segment is allowed in the pattern (unlike a plain Route).

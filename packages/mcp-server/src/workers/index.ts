@@ -18,6 +18,7 @@ import { singleReplyAsJson } from "./json-response.js";
 import { channelFrom, rememberSessionChannel, sessionChannel } from "./channel.js";
 import { paymentFrom, recordCall } from "./record-call.js";
 import { recordChallenge, recordPaidInSession } from "./siu-measures.js";
+import { DAILY_RECONCILE_CRON, reconcileGatewayBatches } from "./reconcile.js";
 import { siuPricedFrom } from "../siu-price-402.js";
 import { createRestApp } from "./rest.js";
 import type { WorkerEnv } from "./worker-env.js";
@@ -200,7 +201,16 @@ app.post("/mcp", async (c) => {
     const status = result?.status ?? 402;
     // The SIU-price measures (./siu-measures.ts): every 402, and whether it carried an SIU price.
     if (toolName && status === 402) {
-      recordChallenge(c.env, c.executionCtx, toolName, profile, siuPricedFrom(req) ?? false, sessionId, await channelFor());
+      recordChallenge(
+        c.env,
+        c.executionCtx,
+        toolName,
+        profile,
+        siuPricedFrom(req) ?? false,
+        sessionId,
+        await channelFor(),
+        c.req.header("user-agent"),
+      );
     }
     return new Response(result?.body ?? "", {
       status,
@@ -269,16 +279,21 @@ app.route(
     }),
     record: recordCall,
     // REST calls carry no session, so their 402s count toward coverage only.
-    recordChallenge: (env, ctx, tool, profile, siuPriced, channel) =>
-      recordChallenge(env, ctx, tool, profile, siuPriced, undefined, channel),
+    recordChallenge: (env, ctx, tool, profile, siuPriced, channel, userAgent) =>
+      recordChallenge(env, ctx, tool, profile, siuPriced, undefined, channel, userAgent),
   }),
 );
 
 export default {
   fetch: app.fetch,
-  // The weekly calls-by-listing email (./weekly-report.ts), Mondays 07:07 UTC (wrangler.jsonc's cron).
-  // Never throws: sendWeeklyReport reports what happened in its result and the logs.
-  async scheduled(_controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
+  // Two crons (wrangler.jsonc): the weekly calls-by-listing email (./weekly-report.ts), Mondays
+  // 07:07 UTC, and the daily Gateway reconciliation (./reconcile.ts), 03:37 UTC. Neither throws:
+  // each reports what happened in its result and the logs.
+  async scheduled(controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
+    if (controller.cron === DAILY_RECONCILE_CRON) {
+      ctx.waitUntil(reconcileGatewayBatches(env.SETTLEMENTS as never).then(() => undefined));
+      return;
+    }
     ctx.waitUntil(sendWeeklyReport(env as unknown as ReportEnv).then(() => undefined));
   },
 };
