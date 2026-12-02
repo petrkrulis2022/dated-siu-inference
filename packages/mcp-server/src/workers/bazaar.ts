@@ -90,8 +90,9 @@ export function bazaarExtension(tool: ToolName, method: string): Record<string, 
     };
   }
 
-  // Query strings carry text: the GET example states every value as the string a URL would hold.
-  const queryExample = Object.fromEntries(Object.entries(example).map(([k, v]) => [k, String(v)]));
+  // The example keeps each value's schema type (integers stay integers): Coinbase's validator checks
+  // the example against the schema and refused strings for integer parameters (2026-12-02).
+  const queryExample = example;
   return {
     info: {
       input: { type: "http", method: "GET", queryParams: queryExample },
@@ -121,14 +122,26 @@ export function bazaarExtension(tool: ToolName, method: string): Record<string, 
 const encode = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString("base64");
 const decode = (header: string): unknown => JSON.parse(Buffer.from(header, "base64").toString("utf8"));
 
-/** The PAYMENT-REQUIRED header with the route's Bazaar block added; an unreadable header comes back as it was. */
-export function withBazaar(header: string, tool: ToolName, method: string): string {
+/**
+ * The PAYMENT-REQUIRED header with the route's Bazaar block added, and `resource.url` made absolute
+ * against the request's origin (Circle's middleware writes a relative path; Coinbase's validator
+ * requires an https:// URL). An unreadable header comes back as it was.
+ */
+export function withBazaar(header: string, tool: ToolName, method: string, requestUrl: string): string {
   const bazaar = bazaarExtension(tool, method);
   if (!bazaar) return header;
   try {
-    const required = decode(header) as { extensions?: Record<string, unknown> };
+    const required = decode(header) as { extensions?: Record<string, unknown>; resource?: { url?: unknown } };
     if (typeof required !== "object" || required === null) return header;
-    return encode({ ...required, extensions: { ...(required.extensions ?? {}), bazaar } });
+    const resource =
+      required.resource && typeof required.resource.url === "string"
+        ? { ...required.resource, url: new URL(required.resource.url, requestUrl).toString() }
+        : required.resource;
+    return encode({
+      ...required,
+      ...(resource ? { resource } : {}),
+      extensions: { ...(required.extensions ?? {}), bazaar },
+    });
   } catch {
     return header;
   }

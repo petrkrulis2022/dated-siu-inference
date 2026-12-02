@@ -15,11 +15,15 @@ describe("bazaarExtension", () => {
     (tool) => {
       const ext = bazaarExtension(tool, "GET") as unknown as Ext;
       expect(ext.info.input).toMatchObject({ type: "http", method: "GET" });
-      const example = ext.info.input.queryParams as Record<string, string>;
+      const example = ext.info.input.queryParams as Record<string, string | number>;
       const schema = ext.schema.properties.input.properties.queryParams as { properties: Record<string, unknown>; required: string[] };
       for (const key of Object.keys(example)) expect(schema.properties).toHaveProperty(key);
       for (const key of schema.required) expect(example).toHaveProperty(key);
-      for (const v of Object.values(example)) expect(typeof v).toBe("string");
+      // Each example value has its schema's type: Coinbase refused strings for integer parameters.
+      for (const [key, v] of Object.entries(example)) {
+        const declared = (schema.properties[key] as { type: string }).type;
+        expect(typeof v).toBe(declared === "integer" ? "number" : declared);
+      }
       expect(ext.schema.properties.input.required).toEqual(["type", "method"]);
     },
   );
@@ -53,15 +57,16 @@ describe("bazaarExtension", () => {
 describe("withBazaar", () => {
   it("adds the block at the top level beside accepts, keeping every other field and extension", () => {
     const header = encode({ x402Version: 2, resource: { url: "/v1/convert" }, accepts: [{ scheme: "exact" }], extensions: { other: 1 } });
-    const out = decode(withBazaar(header, "convert", "GET"));
+    const out = decode(withBazaar(header, "convert", "GET", "https://mcp.touchstoneassay.com/v1/convert?model=x"));
     expect(out.accepts).toEqual([{ scheme: "exact" }]);
+    expect(out.resource.url).toBe("https://mcp.touchstoneassay.com/v1/convert");
     expect(out.extensions.other).toBe(1);
     expect(out.extensions.bazaar.info.input.method).toBe("GET");
   });
 
   it("leaves an unreadable header, or a route it does not describe, untouched", () => {
-    expect(withBazaar("not-base64-json", "convert", "GET")).toBe("not-base64-json");
+    expect(withBazaar("not-base64-json", "convert", "GET", "https://x.test/")).toBe("not-base64-json");
     const h = encode({ x402Version: 2, accepts: [] });
-    expect(withBazaar(h, "get_index", "GET")).toBe(h);
+    expect(withBazaar(h, "get_index", "GET", "https://x.test/")).toBe(h);
   });
 });
