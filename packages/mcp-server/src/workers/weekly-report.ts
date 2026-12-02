@@ -5,11 +5,11 @@ import type { CallKind } from "./calls-daily.js";
 /**
  * The weekly calls-by-listing email (owner's decision, 2026-11-30, "option c"): every Monday 07:07
  * UTC (wrangler.jsonc's cron) the Worker reads the week just ended from the settlement database and
- * emails Peter which listing (?via=, ./channel.ts) brought calls, with organic traffic kept apart
+ * emails Peter which listing (?via=, ./channel.ts) brought calls, with unlabelled traffic kept apart
  * from Touchstone's own and campaign wallets.
  *
  * - Paid calls come from the settlement log's classified view (./wallet-labels.ts): calls, distinct
- *   paying wallets and the exact amount received per listing and traffic class, and every organic
+ *   paying wallets and the exact amount received per listing and traffic class, and every unlabelled
  *   paying wallet by address. Amounts are summed in atomic units as BigInt and written with every
  *   decimal place (CLAUDE.md invariant 4: no floats in money maths).
  * - Free calls and the 402s agents saw come from the daily counter (./calls-daily.ts). They carry no
@@ -108,7 +108,18 @@ function moneyText(m: Money): string {
 }
 
 const newMoney = (): Money => ({ atomic: new Map(), unknownNetworks: 0 });
-const TRAFFIC_ORDER = ["organic", "campaign", "internal"];
+const TRAFFIC_ORDER = ["sale", "unlabelled", "campaign", "internal"];
+
+/**
+ * The class a payment is reported under (owner's rule, 2026-12-02): a wallet not on wallet_labels is
+ * "unlabelled", never "organic" or "sale", because nobody has confirmed it is an outside buyer. Only
+ * a wallet the owner confirmed (label "confirmed") reads as "sale". The same rule as the console.
+ */
+export function reportClass(traffic: string): string {
+  if (traffic === "internal" || traffic === "campaign") return traffic;
+  if (traffic === "confirmed") return "sale";
+  return "unlabelled";
+}
 
 export function buildWeeklyReport(input: {
   start: Date;
@@ -137,14 +148,15 @@ export function buildWeeklyReport(input: {
       { via: string; traffic: string; calls: number; wallets: Set<string>; money: Money }
     >();
     const total = newMoney();
-    const organicWallets = new Map<string, { via: string; calls: number }>();
-    let organicCalls = 0;
+    const unlabelledWallets = new Map<string, { via: string; calls: number }>();
+    let unlabelledCalls = 0;
     for (const row of input.paid) {
       const via = row.via ?? "(untracked)";
-      const key = `${via}|${row.traffic}`;
+      const cls = reportClass(row.traffic);
+      const key = `${via}|${cls}`;
       const g = groups.get(key) ?? {
         via,
-        traffic: row.traffic,
+        traffic: cls,
         calls: 0,
         wallets: new Set(),
         money: newMoney(),
@@ -154,10 +166,10 @@ export function buildWeeklyReport(input: {
       addMoney(g.money, row.network, row.amount);
       addMoney(total, row.network, row.amount);
       groups.set(key, g);
-      if (row.traffic === "organic") {
-        organicCalls++;
-        const w = organicWallets.get(row.payer.toLowerCase()) ?? { via, calls: 0 };
-        organicWallets.set(row.payer.toLowerCase(), { via: w.via, calls: w.calls + 1 });
+      if (cls === "unlabelled") {
+        unlabelledCalls++;
+        const w = unlabelledWallets.get(row.payer.toLowerCase()) ?? { via, calls: 0 };
+        unlabelledWallets.set(row.payer.toLowerCase(), { via: w.via, calls: w.calls + 1 });
       }
     }
     const rank = (t: string) =>
@@ -167,19 +179,19 @@ export function buildWeeklyReport(input: {
         rank(a.traffic) - rank(b.traffic) || b.calls - a.calls || a.via.localeCompare(b.via),
     );
     lines.push(
-      `  ${"listing".padEnd(14)}${"traffic".padEnd(10)}${"calls".padStart(6)}${"wallets".padStart(9)}  received`,
+      `  ${"listing".padEnd(14)}${"class".padEnd(12)}${"calls".padStart(6)}${"wallets".padStart(9)}  received`,
     );
     for (const g of sorted) {
       lines.push(
-        `  ${g.via.padEnd(14)}${g.traffic.padEnd(10)}${String(g.calls).padStart(6)}${String(g.wallets.size).padStart(9)}  ${moneyText(g.money)}`,
+        `  ${g.via.padEnd(14)}${g.traffic.padEnd(12)}${String(g.calls).padStart(6)}${String(g.wallets.size).padStart(9)}  ${moneyText(g.money)}`,
       );
     }
     lines.push(
-      `Total: ${plural(input.paid.length, "paid call")}, ${moneyText(total)}. Organic: ${plural(organicCalls, "call")} from ${plural(organicWallets.size, "wallet")}.`,
+      `Total: ${plural(input.paid.length, "paid call")}, ${moneyText(total)}. Unlabelled (to confirm): ${plural(unlabelledCalls, "call")} from ${plural(unlabelledWallets.size, "wallet")}.`,
     );
-    if (organicWallets.size > 0) {
-      lines.push("", "Organic paying wallets:");
-      for (const [address, w] of [...organicWallets.entries()].sort(
+    if (unlabelledWallets.size > 0) {
+      lines.push("", "Unlabelled paying wallets (not confirmed as outside buyers):");
+      for (const [address, w] of [...unlabelledWallets.entries()].sort(
         ([, a], [, b]) => b.calls - a.calls,
       )) {
         lines.push(`  ${w.via.padEnd(14)}${address}  ${plural(w.calls, "call")}`);
@@ -251,7 +263,7 @@ export function buildWeeklyReport(input: {
   lines.push(
     "",
     "How to read this:",
-    "- Traffic classes: internal = Touchstone's own wallets; campaign = wallets funded by Touchstone's own allowances or bounties; organic = everyone else.",
+    "- Traffic classes: internal = Touchstone's own wallets; campaign = wallets funded by Touchstone's own allowances or bounties; unlabelled = any other wallet, not yet confirmed as an outside buyer; sale = a buyer the owner confirmed.",
     '- Listings come from the ?via= tag on the server address: "direct" = no tag; "touchstone" = Touchstone\'s own services (the chat assistant, health checks); "site" = our own pages; "other" = an unknown tag; "(untracked)" = paid before tags were recorded.',
     "- A 402 is a price shown to a caller that has not paid yet; crawlers and marketplace health checks see them too.",
     `- Free calls and 402s are counted from ${COUNTING_SINCE} on.`,

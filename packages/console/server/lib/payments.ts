@@ -81,6 +81,34 @@ export interface PaymentLine {
   traffic: string;
   via: string | null;
   reference: string;
+  /** How the payment settled: gateway-batched (Circle), facilitator (Coinbase) or self-settled. */
+  route: string;
+  /** The payer's class as the tab shows it: internal, campaign, sale or unlabelled (see classOf). */
+  class: PaymentClass;
+  /** The chain transaction that moved the money: the batch for a Gateway payment, else the payment's own. */
+  tx: string | null;
+}
+
+/**
+ * The owner's rule (2026-12-02): a payment from a wallet not on wallet_labels shows as "unlabelled",
+ * never as "sale", until the owner confirms it. Confirming a buyer gives its wallet the label
+ * "confirmed" (wallet_labels' CHECK allows only internal and campaign today, so the first
+ * confirmation also widens that constraint). Only "confirmed" reads as "sale".
+ */
+export type PaymentClass = "internal" | "campaign" | "sale" | "unlabelled";
+
+export function classOf(traffic: string): PaymentClass {
+  if (traffic === "internal" || traffic === "campaign") return traffic;
+  if (traffic === "confirmed") return "sale";
+  return "unlabelled";
+}
+
+const TX_HASH = /^0x[0-9a-fA-F]{64}$/;
+
+/** A Gateway payment's chain transaction is its batch (filled in by the daily reconciliation); the others carry theirs. */
+export function txOf(route: string, reference: string, batchTx: string | null): string | null {
+  if (route === "gateway-batched") return batchTx && TX_HASH.test(batchTx) ? batchTx : null;
+  return TX_HASH.test(reference) ? reference : null;
 }
 
 export interface PaymentsReport {
@@ -111,7 +139,7 @@ const LATEST_LINES = 100;
 const DAYS = 30;
 const MICRO = 6;
 const BEFORE_TRACKING = "(before tracking)";
-const TRAFFIC_ORDER = ["internal", "campaign", "organic"];
+const TRAFFIC_ORDER = ["sale", "unlabelled", "campaign", "internal"];
 
 /** "1000" at 6 decimals -> "0.001000". Undefined unless `atomic` is a whole number of atomic units. */
 export function atomicToDecimal(atomic: string, decimals: number): string | undefined {
@@ -180,12 +208,14 @@ export function summarisePayments(rows: readonly PaymentRow[], now: Date = new D
     lines.push({
       id: r.id, at: r.at, tool: r.tool, chain: facts.chain, network: r.network, mainnet: facts.mainnet, asset: facts.asset,
       amount: decimal, amountAtomic: r.amount, payer: r.payer, traffic: r.traffic, via: r.via, reference: r.reference,
+      route: r.route, class: classOf(r.traffic), tx: txOf(r.route, r.reference, r.batch_tx),
     });
     if (facts.mainnet) {
       const micro = toMicro(atomic, facts.decimals);
       mainnetCalls += 1;
       mainnetMicro += micro;
-      traffic.add(r.traffic, r.traffic, micro);
+      const cls = classOf(r.traffic);
+      traffic.add(cls, cls, micro);
       const listing = r.via && r.via.length > 0 ? r.via : BEFORE_TRACKING;
       via.add(listing, listing, micro);
       tool.add(r.tool, r.tool, micro);

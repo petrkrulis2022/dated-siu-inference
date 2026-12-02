@@ -3,7 +3,9 @@ import {
   PAYMENTS_ROW_LIMIT,
   PAYMENTS_SQL,
   atomicToDecimal,
+  classOf,
   summarisePayments,
+  txOf,
   type PaymentRow,
 } from "./payments.js";
 
@@ -64,12 +66,13 @@ describe("summarisePayments: mainnet", () => {
     expect(r.mainnet.lastAt).toBe("2026-11-28T10:00:00.000Z");
   });
 
-  it("splits by who paid: internal, campaign, organic, in that fixed order, so own tests are never traction", () => {
+  it("splits by who paid: a wallet off the label list is unlabelled, never a sale, and own tests are never traction", () => {
     expect(r.mainnet.byTraffic.map((g) => [g.key, g.calls, g.usdc])).toEqual([
-      ["internal", 2, "0.002000"],
+      ["unlabelled", 2, "0.002000"],
       ["campaign", 1, "0.002500"],
-      ["organic", 2, "0.002000"],
+      ["internal", 2, "0.002000"],
     ]);
+    expect(r.latest.every((l) => l.class !== "sale")).toBe(true);
   });
 
   it("splits by the listing that brought the payment, and names the ones from before tracking", () => {
@@ -162,5 +165,23 @@ describe("summarisePayments: testnet and the rest", () => {
     expect(r.mainnet).toMatchObject({ calls: 0, usdc: "0.000000", firstAt: null, lastAt: null });
     expect(r.latest).toEqual([]);
     expect(r.generatedAt).toBe(NOW.toISOString());
+  });
+});
+
+describe("the class and the chain transaction each payment shows", () => {
+  it("only a confirmed wallet reads as a sale; anything not labelled internal or campaign is unlabelled", () => {
+    expect(classOf("internal")).toBe("internal");
+    expect(classOf("campaign")).toBe("campaign");
+    expect(classOf("confirmed")).toBe("sale");
+    expect(classOf("organic")).toBe("unlabelled");
+    expect(classOf("")).toBe("unlabelled");
+  });
+
+  it("a Gateway payment shows its batch once reconciled; the others show their own transaction", () => {
+    const tx = `0x${"ab".repeat(32)}`;
+    expect(txOf("gateway-batched", "7c576ae4-c5b8-4223-a6db-ea9150676696", tx)).toBe(tx);
+    expect(txOf("gateway-batched", "7c576ae4-c5b8-4223-a6db-ea9150676696", null)).toBeNull();
+    expect(txOf("facilitator", tx, null)).toBe(tx);
+    expect(txOf("self-settled", "not-a-hash", null)).toBeNull();
   });
 });

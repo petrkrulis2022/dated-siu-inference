@@ -4,13 +4,36 @@ import type { Group, PaymentLine, PaymentsReport } from "../../../server/lib/pay
 
 /**
  * Mainnet paid calls, read live from the settlement log by the console's one function
- * (worker/index.ts), so this tab is current without a rebuild. Our own test wallets are "internal" and
- * shown apart from "campaign" and "organic" buyers, so they are never mistaken for demand.
+ * (worker/index.ts), so this tab is current without a rebuild. The class comes from wallet_labels:
+ * our own wallets are "internal", wallets we fund are "campaign", and every other wallet is
+ * "unlabelled", never "sale", until the owner confirms it (owner's rule, 2026-12-02).
  */
 
 const EXPLORERS: Record<string, string> = {
   Base: "https://basescan.org",
   Arc: "https://explorer.arc.io",
+  "Base Sepolia": "https://sepolia.basescan.org",
+  "Arc Testnet": "https://testnet.arcscan.app",
+};
+
+function Tx({ line }: { line: PaymentLine }): React.JSX.Element {
+  if (!line.tx) {
+    return <span className="muted">{line.route === "gateway-batched" ? "batch pending" : "—"}</span>;
+  }
+  const base = EXPLORERS[line.chain];
+  return base ? (
+    <a href={`${base}/tx/${line.tx}`} target="_blank" rel="noreferrer" title={line.tx}>
+      {shorten(line.tx)}
+    </a>
+  ) : (
+    <span title={line.tx}>{shorten(line.tx)}</span>
+  );
+}
+
+const ROUTE_LABELS: Record<string, string> = {
+  "gateway-batched": "Circle Gateway",
+  facilitator: "Coinbase (plain USDC)",
+  "self-settled": "self-settled",
 };
 
 function shorten(value: string): string {
@@ -82,7 +105,9 @@ export function PaymentsPanel(): React.JSX.Element {
     );
   if (!data) return <div className="panel muted">Loading…</div>;
 
-  const outside = data.mainnet.byTraffic.filter((g) => g.key !== "internal").reduce((n, g) => n + g.calls, 0);
+  const callsOf = (key: string) => data.mainnet.byTraffic.find((g) => g.key === key)?.calls ?? 0;
+  const unlabelled = callsOf("unlabelled");
+  const sales = callsOf("sale");
   const days = data.mainnet.byDay.filter((d) => d.calls > 0).reverse();
 
   return (
@@ -90,8 +115,9 @@ export function PaymentsPanel(): React.JSX.Element {
       <h2>Payments</h2>
       <p className="muted">
         Mainnet paid calls, live from the settlement log as of {data.generatedAt.slice(0, 19).replace("T", " ")} UTC.
-        Amounts are exact. Our own test wallets are <code>internal</code>; <code>campaign</code> buyers are funded by
-        us; only <code>organic</code> is outside demand.
+        Amounts are exact. The class comes from our wallet labels: our own wallets are <code>internal</code>,
+        wallets we fund are <code>campaign</code>, and any other wallet is <code>unlabelled</code> until it is
+        confirmed. Only a confirmed buyer shows as <code>sale</code>.
       </p>
 
       {data.truncated && (
@@ -115,8 +141,12 @@ export function PaymentsPanel(): React.JSX.Element {
           <div className="label">USDC received</div>
         </div>
         <div className="stat">
-          <div className={`value ${outside > 0 ? "ok" : "muted"}`}>{outside}</div>
-          <div className="label">From buyers other than our own</div>
+          <div className={`value ${unlabelled > 0 ? "warn" : "muted"}`}>{unlabelled}</div>
+          <div className="label">From unlabelled wallets (to confirm)</div>
+        </div>
+        <div className="stat">
+          <div className={`value ${sales > 0 ? "ok" : "muted"}`}>{sales}</div>
+          <div className="label">Confirmed sales</div>
         </div>
         <div className="stat">
           <div className="value">{data.mainnet.lastAt ? data.mainnet.lastAt.slice(0, 16).replace("T", " ") : "—"}</div>
@@ -143,6 +173,8 @@ export function PaymentsPanel(): React.JSX.Element {
               <th>Amount</th>
               <th>Payer</th>
               <th>Class</th>
+              <th>Route</th>
+              <th>Transaction</th>
               <th>Listing</th>
             </tr>
           </thead>
@@ -158,7 +190,11 @@ export function PaymentsPanel(): React.JSX.Element {
                 <td>
                   <Payer line={l} />
                 </td>
-                <td>{l.traffic}</td>
+                <td>{l.class}</td>
+                <td>{ROUTE_LABELS[l.route] ?? l.route}</td>
+                <td>
+                  <Tx line={l} />
+                </td>
                 <td>{l.via ?? "—"}</td>
               </tr>
             ))}
