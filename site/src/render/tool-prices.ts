@@ -5,6 +5,7 @@ import {
   MAINNET_UNAVAILABLE_NOTES,
   PAID_TOOL_PRICES_USD,
   PAYMENT_ROUTE,
+  STANDARD_ROUTE,
   SIU_PRICE_DOCS_URL,
   SIU_PRICE_MAX_AGE_DAYS,
   commodityPrintCandidates,
@@ -69,6 +70,15 @@ function paymentBlock() {
       address: n.assetAddress,
     })),
     route: PAYMENT_ROUTE,
+    standard_route: {
+      name: STANDARD_ROUTE.name,
+      eip155: STANDARD_ROUTE.caip2,
+      asset: STANDARD_ROUTE.asset,
+      address: STANDARD_ROUTE.assetAddress,
+      minimum_usd: STANDARD_ROUTE.minimumUsd,
+      settled_by: STANDARD_ROUTE.settledBy,
+      note: "Plain x402 USDC, no Circle Gateway deposit needed; each 402 lists this offer first.",
+    },
     siu_price: {
       where: "Each 402 payment offer also carries the price in mSIU, in extra.touchstone.",
       docs: SIU_PRICE_DOCS_URL,

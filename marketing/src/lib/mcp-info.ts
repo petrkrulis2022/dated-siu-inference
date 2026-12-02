@@ -5,6 +5,7 @@ import {
   PAYMENT_NETWORKS,
   PAYMENT_NETWORKS_TEXT,
   PAYMENT_ROUTE,
+  STANDARD_ROUTE,
   SIU_PRICE_DOCS_URL,
   SIU_PRICE_RULE,
 } from "./agent-facts.generated";
@@ -68,4 +69,11 @@ export const MCP_TOOLS: McpToolInfo[] = [
 /** One sentence on where payment settles, for pages that state it in prose. */
 export const NETWORK_NOTE = `Paid tools settle in real ${PAYMENT_NETWORKS_TEXT}.`;
 
-export { LISTING_DESCRIPTION, PAYMENT_NETWORKS, PAYMENT_ROUTE, SIU_PRICE_DOCS_URL, SIU_PRICE_RULE };
+export {
+  LISTING_DESCRIPTION,
+  PAYMENT_NETWORKS,
+  PAYMENT_ROUTE,
+  SIU_PRICE_DOCS_URL,
+  SIU_PRICE_RULE,
+  STANDARD_ROUTE,
+};

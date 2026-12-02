@@ -57,8 +57,23 @@ export const REGISTRY_DESCRIPTION = `Dated SIU, ${DATED_SIU_PHRASE}: free index;
  */
 export const SITE_DESCRIPTION = `Dated SIU, ${DATED_SIU_PHRASE}, measured by executing a versioned task basket, not by surveying list prices.`;
 
+/**
+ * The standard x402 route (owner's go, 2026-12-02, after its real-money test the same day): plain
+ * USDC on Base for any x402 wallet, with no Circle Gateway deposit, settled by Coinbase's x402
+ * facilitator, at a minimum per call. The server's paywall reads `minimumUsd` from here
+ * (packages/mcp-server/src/self-settled.ts), so the pages and the 402 cannot disagree.
+ */
+export const STANDARD_ROUTE = {
+  name: "Base",
+  caip2: "eip155:8453",
+  asset: "USDC",
+  assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  minimumUsd: "0.002",
+  settledBy: "Coinbase's x402 facilitator",
+} as const;
+
 /** How a payment reaches the treasury on those networks. */
-export const PAYMENT_ROUTE = "x402 through Circle Gateway (batched nanopayments)";
+export const PAYMENT_ROUTE = `x402 through Circle Gateway (batched nanopayments), or plain USDC on Base with no Gateway deposit, settled by ${STANDARD_ROUTE.settledBy} (at least $${STANDARD_ROUTE.minimumUsd} a call)`;
 
 /** Paid tools not offered on mainnet yet, with the reason a caller is shown instead of a charge. */
 export const MAINNET_UNAVAILABLE_TOOLS: Partial<Record<PaidTool, string>> = {
@@ -77,10 +92,18 @@ export const MAINNET_UNAVAILABLE_NOTES: Partial<Record<PaidTool, string>> = {
 export const SIU_PRICE_DOCS_URL =
   "https://github.com/petrkrulis2022/dated-siu-inference/blob/main/packages/mcp-server/README.md#the-siu-price-in-every-402";
 
-/** "USDC on Base (eip155:8453) and Arc (eip155:5042) mainnet, over x402 through Circle Gateway (batched nanopayments)". */
+/**
+ * "USDC on Base (eip155:8453) and Arc (eip155:5042) mainnet, over x402 through Circle Gateway
+ * (batched nanopayments) at each tool's price, or as plain USDC on Base with no Gateway deposit,
+ * settled by Coinbase's x402 facilitator, at least $0.002 a call".
+ */
 export function paymentNetworksText(): string {
   const names = MAINNET_PAYMENT_NETWORKS.map((n) => `${n.name} (${n.caip2})`);
   const list =
     names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
-  return `USDC on ${list} mainnet, over ${PAYMENT_ROUTE}`;
+  return (
+    `USDC on ${list} mainnet, over x402 through Circle Gateway (batched nanopayments) at each tool's price, ` +
+    `or as plain USDC on ${STANDARD_ROUTE.name} with no Gateway deposit, settled by ${STANDARD_ROUTE.settledBy}, ` +
+    `at least $${STANDARD_ROUTE.minimumUsd} a call`
+  );
 }

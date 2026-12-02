@@ -31,9 +31,18 @@ export const PAYMENT_NETWORKS = [
   }
 ] as const;
 
-export const PAYMENT_ROUTE = "x402 through Circle Gateway (batched nanopayments)";
+export const PAYMENT_ROUTE = "x402 through Circle Gateway (batched nanopayments), or plain USDC on Base with no Gateway deposit, settled by Coinbase's x402 facilitator (at least $0.002 a call)";
 
-export const PAYMENT_NETWORKS_TEXT = "USDC on Base (eip155:8453) and Arc (eip155:5042) mainnet, over x402 through Circle Gateway (batched nanopayments)";
+export const STANDARD_ROUTE = {
+  "name": "Base",
+  "caip2": "eip155:8453",
+  "asset": "USDC",
+  "assetAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "minimumUsd": "0.002",
+  "settledBy": "Coinbase's x402 facilitator"
+} as const;
+
+export const PAYMENT_NETWORKS_TEXT = "USDC on Base (eip155:8453) and Arc (eip155:5042) mainnet, over x402 through Circle Gateway (batched nanopayments) at each tool's price, or as plain USDC on Base with no Gateway deposit, settled by Coinbase's x402 facilitator, at least $0.002 a call";
 
 export const MAINNET_UNAVAILABLE_NOTES: Record<string, string> = {
   "verify_receipt": "Not available on mainnet yet: mainnet receipt attestation is not built. A call to it there is answered without charge."
