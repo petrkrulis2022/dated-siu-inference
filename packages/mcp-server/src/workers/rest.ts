@@ -211,7 +211,7 @@ async function serve<E extends object>(
     if (status === 402) {
       for (const name of Object.keys(headers)) {
         if (name.toLowerCase() === "payment-required") {
-          headers[name] = withBazaar(String(headers[name]), tool, c.req.method);
+          headers[name] = withBazaar(String(headers[name]), tool, c.req.method, c.req.url);
         }
       }
     }
