@@ -7,7 +7,7 @@ import { loadCache, writeCache } from "../server/indexer/cache.js";
 import { indexNewEvents } from "../server/indexer/index.js";
 import { indexOrKeepCached } from "../server/indexer/fallback.js";
 import { loadAllPrints } from "../server/lib/prints.js";
-import { verifyPrintOnChain } from "../server/lib/verify-print.js";
+import { mapWithConcurrency, VERIFY_CONCURRENCY, verifyPrintOnChain } from "../server/lib/verify-print.js";
 import { loadLifecycles } from "../server/lib/load-activity.js";
 import { computeActivityAggregates } from "../server/lib/escrow-lifecycle.js";
 import { computeQuotedVsPaid } from "../server/lib/quoted-vs-paid.js";
@@ -96,8 +96,12 @@ async function main(): Promise<void> {
   // whether a signed reconciliation record exists for this print_id.
   const reconciledPrintIds = await loadReconciledPrintIds(config.reconciliationsDir);
 
-  const printRows = await Promise.all(
-    prints.map(async (print) => ({
+  // Each print is checked on chain once, a few at a time (a burst of every print at once is what the public endpoint rate-limited on 2026-12-02),
+  // and the one result serves both the list and the print's own detail file.
+  const verifications = await mapWithConcurrency(prints, VERIFY_CONCURRENCY, (print) =>
+    verifyPrintOnChain(print, () => resolveVerifyOptions(print, config)),
+  );
+  const printRows = prints.map((print, i) => ({
       print_id: print.print_id,
       date: print.date,
       status: print.status,
@@ -109,13 +113,12 @@ async function main(): Promise<void> {
       correction_notes_count: print.correction_notes?.length ?? 0,
       anchor_tx_hash: print.anchor?.tx_hash ?? null,
       anchor_status: print.anchor?.status ?? "none",
-      verification: await verifyPrintOnChain(print, () => resolveVerifyOptions(print, config)),
-    })),
-  );
+      verification: verifications[i],
+    }));
   await writeJson("prints", printRows);
 
-  for (const print of prints) {
-    const verification = await verifyPrintOnChain(print, () => resolveVerifyOptions(print, config));
+  for (const [i, print] of prints.entries()) {
+    const verification = verifications[i];
     // Not nested under "prints/" — that path is already a *file* (the list, above), and a
     // plain static filesystem can't have both a file and a directory at the same path.
     await writeJson(`prints-detail/${print.print_id}`, { print, verification });

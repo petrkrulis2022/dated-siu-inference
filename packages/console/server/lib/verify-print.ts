@@ -47,18 +47,62 @@ export interface VerifyPrintOptions {
  * is safe here because these are side-effect-free reads, unlike the write path in
  * ./anchor/attestation.ts.
  */
-async function withRetry<T>(read: () => Promise<T>, attempts = 3, delayMs = 800): Promise<T> {
+/**
+ * Retries a read with a doubling wait (by default 0.5, 1, 2 and 4 s: five attempts over about 7.5 s), so a public endpoint that is rate-limiting
+ * for a few seconds is waited out instead of baked into the page. On 2026-12-02 two prints read "chain read failed" after three attempts 0.8 s
+ * apart, though both were anchored.
+ */
+export async function withRetry<T>(read: () => Promise<T>, attempts = 5, baseDelayMs = 500): Promise<T> {
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
       return await read();
     } catch (err) {
       lastErr = err;
-      if (i < attempts - 1) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (i < attempts - 1) await new Promise((resolve) => setTimeout(resolve, baseDelayMs * 2 ** i));
     }
   }
   throw lastErr;
 }
+
+/**
+ * The contract's publisher is the same for every print on a chain, so it is read once per chain and address and shared, instead of once per
+ * print. A failed read is not kept, so the next print tries again.
+ */
+export function cachedPublisherReader(
+  read: (rpcUrl: string, attestationAddress: string) => Promise<string>,
+): (rpcUrl: string, attestationAddress: string) => Promise<string> {
+  const cache = new Map<string, Promise<string>>();
+  return (rpcUrl, attestationAddress) => {
+    const key = `${rpcUrl}|${attestationAddress.toLowerCase()}`;
+    let pending = cache.get(key);
+    if (!pending) {
+      pending = read(rpcUrl, attestationAddress);
+      cache.set(key, pending);
+      pending.catch(() => cache.delete(key));
+    }
+    return pending;
+  };
+}
+
+const readPublisher = cachedPublisherReader((rpcUrl, address) => withRetry(() => readAttestationPublisher(rpcUrl, address)));
+
+/** Runs `fn` over `items` with at most `limit` running at once, results in the items' order: a build reads the chain a few prints at a time, not all at once. */
+export async function mapWithConcurrency<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i] as T, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  return results;
+}
+
+/** How many prints a build checks at once. */
+export const VERIFY_CONCURRENCY = 4;
 
 export async function verifyPrintOnChain(
   print: Print,
@@ -73,7 +117,7 @@ export async function verifyPrintOnChain(
     // why" shape as a chain-read failure would, not throw past the caller's own error handling.
     const options = resolveOptions();
     const [publisher, postedAt] = await Promise.all([
-      withRetry(() => readAttestationPublisher(options.rpcUrl, options.attestationAddress)),
+      readPublisher(options.rpcUrl, options.attestationAddress),
       withRetry(() => readAttestationPostedAt(options.rpcUrl, options.attestationAddress, bodyHash)),
     ]);
     const candidates = recoverSignerCandidates(print.signature, bodyHash);

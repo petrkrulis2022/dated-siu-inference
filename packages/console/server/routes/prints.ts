@@ -3,7 +3,7 @@ import { loadReconciledPrintIds } from "@touchstone/print";
 import type { ConsoleConfig } from "../config.js";
 import { resolveVerifyOptions } from "../config.js";
 import { loadAllPrints } from "../lib/prints.js";
-import { verifyPrintOnChain } from "../lib/verify-print.js";
+import { mapWithConcurrency, VERIFY_CONCURRENCY, verifyPrintOnChain } from "../lib/verify-print.js";
 
 export function printsRouter(config: ConsoleConfig): Router {
   const router = Router();
@@ -14,8 +14,7 @@ export function printsRouter(config: ConsoleConfig): Router {
       // docs/methodology.md §7: print.status stays "provisional" forever — final is derived
       // from whether a signed reconciliation record exists for this print_id.
       const reconciledPrintIds = await loadReconciledPrintIds(config.reconciliationsDir);
-      const rows = await Promise.all(
-        prints.map(async (print) => ({
+      const rows = await mapWithConcurrency(prints, VERIFY_CONCURRENCY, async (print) => ({
           print_id: print.print_id,
           date: print.date,
           status: print.status,
@@ -27,8 +26,7 @@ export function printsRouter(config: ConsoleConfig): Router {
           anchor_tx_hash: print.anchor?.tx_hash ?? null,
           anchor_status: print.anchor?.status ?? "none",
           verification: await verifyPrintOnChain(print, () => resolveVerifyOptions(print, config)),
-        })),
-      );
+        }));
       res.json(rows);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
