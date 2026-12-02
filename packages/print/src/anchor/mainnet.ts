@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Address, Hex } from "viem";
+import { createPublicClient, http, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { loadDeployment } from "@touchstone/sdk";
 import {
@@ -49,6 +49,12 @@ export interface MainnetTarget {
    * show the real figure, and this is then set from it.
    */
   minRelayerBalanceWei: bigint;
+  /**
+   * A ceiling on what one post costs the relayer, used only to check before a batch (the corrections publisher) that the relayer can pay for every
+   * post in it. Set with a wide margin over the first measured posts (2026-12-01: 0.000000358 ETH on Base, 0.00148655 USDC on Arc), because gas
+   * prices move; it is a guard, never a figure to report.
+   */
+  perPostCeilingWei: bigint;
 }
 
 export const MAINNET_TARGETS: readonly MainnetTarget[] = [
@@ -59,6 +65,7 @@ export const MAINNET_TARGETS: readonly MainnetTarget[] = [
     publicRpcUrl: "https://mainnet.base.org",
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     minRelayerBalanceWei: 100_000_000_000_000n, // 0.0001 ETH
+    perPostCeilingWei: 5_000_000_000_000n, // 0.000005 ETH, about 14 times the first measured post
   },
   {
     chainName: "arc-mainnet",
@@ -68,6 +75,7 @@ export const MAINNET_TARGETS: readonly MainnetTarget[] = [
     // Arc's gas currency is USDC itself, shown with 18 decimals at the protocol level.
     nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
     minRelayerBalanceWei: 10_000_000_000_000_000n, // 0.01 USDC
+    perPostCeilingWei: 3_000_000_000_000_000n, // 0.003 USDC, about twice the first measured post (Arc's gas is priced in USDC and steadier)
   },
 ];
 
@@ -285,4 +293,53 @@ export function resolveAttestationTarget(network: string, env: Env, deploymentsD
   const rpcUrl = env[rpcEnvVar]?.trim();
   if (!rpcUrl) throw new Error(`${rpcEnvVar} is not set: cannot read from ${network}.`);
   return { network, contractName: "TouchstoneAttestation", address, rpcUrls: [rpcUrl] };
+}
+
+/** Reads a balance through the endpoints in order; undefined when none answers. */
+export type BalanceReader = (rpcUrls: readonly string[], address: Address) => Promise<bigint | undefined>;
+
+export const readBalanceOverRpc: BalanceReader = async (rpcUrls, address) => {
+  for (const url of rpcUrls) {
+    try {
+      return await createPublicClient({ transport: http(url) }).getBalance({ address });
+    } catch {
+      // This endpoint did not answer; try the next.
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Before a batch of posts (the corrections publisher posts each correction once on every ready chain), checks that each ready chain's relayer can pay
+ * for all of them: the floor every post needs, plus the per-post ceiling for each post. Returns a log line per ready chain and the shortfalls, worded
+ * for the operator. A balance no endpoint returns is not a shortfall: the run tries anyway and each post's own preflight still applies, as for Arc
+ * Testnet. Plans that are not ready are left to describeMainnetPlans.
+ *
+ * A shortfall is meant to stop a manual batch before anything is signed: a correction published without its mainnet anchors cannot be anchored later
+ * (there is no backfill), and the daily cross-chain check counts correction files under their own date, so it would end the clean streak.
+ */
+export async function checkRelayerForBatch(
+  plans: readonly MainnetPlan[],
+  posts: number,
+  readBalance: BalanceReader = readBalanceOverRpc,
+): Promise<{ lines: string[]; shortfalls: string[] }> {
+  const lines: string[] = [];
+  const shortfalls: string[] = [];
+  for (const plan of plans) {
+    if (plan.status !== "ready") continue;
+    const target = MAINNET_TARGETS.find((t) => t.chainName === plan.chainName)!;
+    const relayer = privateKeyToAccount(plan.options.relayerKey).address;
+    const needed = target.minRelayerBalanceWei + BigInt(posts) * target.perPostCeilingWei;
+    const balance = await readBalance(plan.rpcUrls, relayer);
+    if (balance === undefined) {
+      lines.push(`${plan.chainName}: the relayer's balance could not be read from any endpoint; trying anyway (each post still checks its own floor).`);
+    } else if (balance < needed) {
+      shortfalls.push(
+        `${plan.chainName}: the relayer ${relayer} holds ${balance} wei, below the ${needed} wei ${posts} post(s) may need (floor ${target.minRelayerBalanceWei} + ${posts} x ${target.perPostCeilingWei}); top it up.`,
+      );
+    } else {
+      lines.push(`${plan.chainName}: the relayer holds ${balance} wei, enough for ${posts} post(s) (needs at most ${needed}).`);
+    }
+  }
+  return { lines, shortfalls };
 }

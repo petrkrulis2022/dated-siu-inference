@@ -98,6 +98,26 @@ The relayer must hold at least 0.0001 ETH on Base and 0.01 USDC on Arc (Arc's ga
 to attempt a post. These are floors set with a wide margin over a day's three posts, not measured
 costs; they are to be set from the real cost once there are live days to measure.
 
+The first live posts (2026-12-01) cost 0.000000358 ETH each on Base and 0.00148655 USDC each on
+Arc, read from the relayer's balance before and after the run. A batch (below) is checked against a
+per-post ceiling set well above those: 0.000005 ETH on Base and 0.003 USDC on Arc. The ceilings
+are a guard, not a cost to report.
+
+## Corrections
+
+The corrections publisher (`cli/publish-corrections.ts`, the revision policy's error procedure)
+anchors each correction on the same mainnets as the daily print, behind the same switch, through
+the same V2 clients: a correction is a print, and the daily cross-chain check counts a correction
+file (`DATE[letter][-series].json`) under its own date. A correction left without its mainnet
+anchors would end the clean streak, and once `required` exists, fail it.
+
+So a real corrections run checks, after every correction is computed and before the first is
+signed, that each ready mainnet's relayer holds the floor plus one per-post ceiling for every
+correction in the batch. If not, it publishes nothing and says which relayer to top up: a
+correction cannot be anchored later (there is no backfill). A balance no endpoint returns does
+not stop the run; each post's own floor check still applies. Each post itself is best-effort, as
+for the daily print. A scratch run anchors nowhere, and prints the mainnet plan a real run would use.
+
 ## The daily cross-chain check
 
 `pnpm --filter @touchstone/print run verify-anchors -- --days 30` (a workflow step after the commit)
@@ -173,10 +193,9 @@ Deploying cost the relayer about 0.0000035 ETH on Base and 0.0149 USDC on Arc.
   publisher this matches. If the admin ever replaces the publisher, prints signed by the old key stop
   matching the live value, and the page's wording says to compare with `publisher()`.
 
-Not covered here: the corrections publisher (`cli/publish-corrections.ts`), which still anchors on the
-testnets only; the operator console, whose verifier checks each print's first chain and so is unaffected;
-and the wallet labels for the four addresses above in the console, which need a one-off sync of its
-label table.
+Not covered here: the operator console, whose verifier checks each print's first chain and so is
+unaffected. (The corrections publisher anchors on mainnet too, see Corrections above; the console's
+wallet labels for the addresses above were synced on 2026-11-30.)
 
 ## Testnet rehearsal (Phase 1, 2026-11-28)
 

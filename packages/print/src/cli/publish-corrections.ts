@@ -12,6 +12,11 @@
  *             Signs with a throwaway key and anchors nowhere. Refuses to run inside a git checkout: run it in a copy of the repository.
  *   Real:     node dist/cli/publish-corrections.js --yes --expect <dry-run.json> [--summary <file.json>] <print_id>...
  *             The publisher key and chains from the environment, as cli/publish-unattended.ts reads them. Only on the owner's go.
+ *
+ * Mainnet anchors (Base, Arc) follow the daily print's switch, TOUCHSTONE_MAINNET_ANCHORING, best-effort per post. Before anything is signed, a real
+ * run checks that each ready mainnet's relayer can pay for every post in the batch and refuses to start if not: a correction published without its
+ * mainnet anchors can never be anchored later, and the daily cross-chain check would count it against the clean streak. A scratch run prints the
+ * mainnet plan it would use and anchors nowhere.
  */
 import { randomBytes } from "node:crypto";
 import { access, readFile, writeFile } from "node:fs/promises";
@@ -25,6 +30,7 @@ import {
   type AttestationClient,
   type SecondaryAttestation,
 } from "../anchor/attestation.js";
+import { buildMainnetSecondaries, checkRelayerForBatch, describeMainnetPlans, planMainnetAnchors } from "../anchor/mainnet.js";
 import { OnChainAttestationClient } from "../anchor/on-chain.js";
 import { computePrint } from "../compute/index.js";
 import { correctionInput, CORRECTION_RULES_REVISION, nextRevisionId } from "../correction.js";
@@ -115,7 +121,8 @@ if (problems.length > 0) {
 }
 console.log(`${planned.length} correction(s) computed and checked${expectPath ? " against the approved dry run" : ""}.`);
 
-// 2. Keys and chains.
+// 2. Keys and chains. The mainnet plan is read first, so an unknown TOUCHSTONE_MAINNET_ANCHORING stops the run before any key is used.
+const mainnetPlans = planMainnetAnchors(process.env, join(repoRoot(), "data/deployments"));
 let privateKeyHex: string;
 let attestationClient: AttestationClient;
 let secondaryAttestations: SecondaryAttestation[] = [];
@@ -123,6 +130,7 @@ if (scratch) {
   privateKeyHex = `0x${randomBytes(32).toString("hex")}`;
   attestationClient = new StubAttestationClient();
   console.log("Scratch run: signed with a throwaway key, anchored nowhere.");
+  for (const line of describeMainnetPlans(mainnetPlans)) console.log(`(a real run would use) ${line}`);
 } else {
   privateKeyHex = loadPublisherKeyFromEnv();
   const publisherAddress = process.env.TOUCHSTONE_PUBLISHER_ADDRESS;
@@ -177,6 +185,16 @@ if (scratch) {
       secondaryAttestations = [{ chainName: "arc-testnet", client: new FallbackAttestationClient(clients) }];
     }
   }
+
+  // Mainnet anchors, as publish-unattended.ts adds them, after the relayer check for the whole batch (one post per correction on each ready chain).
+  for (const line of describeMainnetPlans(mainnetPlans)) console.log(line);
+  const relayerCheck = await checkRelayerForBatch(mainnetPlans, planned.length);
+  for (const line of relayerCheck.lines) console.log(line);
+  if (relayerCheck.shortfalls.length > 0) {
+    console.error(`Nothing was published: a mainnet relayer may run dry during this batch.\n  ${relayerCheck.shortfalls.join("\n  ")}`);
+    process.exit(1);
+  }
+  secondaryAttestations = [...secondaryAttestations, ...buildMainnetSecondaries(mainnetPlans)];
 }
 
 // 3. Publish, oldest first. A failure stops the run; what was written before it stands, each one complete.

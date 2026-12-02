@@ -9,6 +9,7 @@ import {
   MAINNET_TARGETS,
   anchoringMode,
   buildMainnetSecondaries,
+  checkRelayerForBatch,
   describeMainnetPlans,
   mainnetReadTargets,
   planMainnetAnchors,
@@ -327,5 +328,67 @@ describe("resolveAttestationTarget: what the command-line verifier reads for a n
 
   it("refuses a network it has no record for", () => {
     expect(() => resolveAttestationTarget("nowhere", { NOWHERE_RPC_URL: "https://x" }, dir)).toThrow(/nowhere/);
+  });
+});
+
+describe("checkRelayerForBatch", () => {
+  const relayer = privateKeyToAccount(relayerKey).address;
+  const base = MAINNET_TARGETS.find((t) => t.chainName === "base-mainnet")!;
+  const arc = MAINNET_TARGETS.find((t) => t.chainName === "arc-mainnet")!;
+  const need = (t: typeof base, posts: number) => t.minRelayerBalanceWei + BigInt(posts) * t.perPostCeilingWei;
+  const readyPlans = () => {
+    deployBoth();
+    return planMainnetAnchors(baseEnv(), dir);
+  };
+
+  it("passes when each relayer covers the floor plus a ceiling per post, and reads the relayer's own address through the plan's endpoints", async () => {
+    const seen: { urls: readonly string[]; address: string }[] = [];
+    const r = await checkRelayerForBatch(readyPlans(), 5, async (urls, address) => {
+      seen.push({ urls, address });
+      return urls.includes(base.publicRpcUrl) ? need(base, 5) : need(arc, 5);
+    });
+    expect(r.shortfalls).toEqual([]);
+    expect(r.lines).toHaveLength(2);
+    expect(seen.map((s) => s.address)).toEqual([relayer, relayer]);
+    expect(seen[0]!.urls).toContain(base.publicRpcUrl);
+  });
+
+  it("reports a shortfall per chain when a batch may outrun the relayer, one wei short being enough", async () => {
+    const r = await checkRelayerForBatch(readyPlans(), 5, async (urls) => (urls.includes(base.publicRpcUrl) ? need(base, 5) - 1n : need(arc, 5)));
+    expect(r.shortfalls).toHaveLength(1);
+    expect(r.shortfalls[0]).toMatch(/^base-mainnet: the relayer 0x[0-9a-fA-F]{40} holds \d+ wei, below the \d+ wei 5 post\(s\)/);
+  });
+
+  it("scales with the number of posts", async () => {
+    const plans = readyPlans();
+    const balance = async () => need(base, 3);
+    const three = await checkRelayerForBatch(plans.filter((p) => p.chainName === "base-mainnet"), 3, balance);
+    const four = await checkRelayerForBatch(plans.filter((p) => p.chainName === "base-mainnet"), 4, balance);
+    expect(three.shortfalls).toEqual([]);
+    expect(four.shortfalls).toHaveLength(1);
+  });
+
+  it("does not count an unreadable balance as a shortfall, and says so", async () => {
+    const r = await checkRelayerForBatch(readyPlans(), 5, async () => undefined);
+    expect(r.shortfalls).toEqual([]);
+    expect(r.lines.every((l) => /could not be read/.test(l))).toBe(true);
+  });
+
+  it("reads nothing for chains that are not ready, and nothing at all when anchoring is off", async () => {
+    deploy("base-mainnet", record(8453, BASE_CONTRACT));
+    let reads = 0;
+    const counting = async () => {
+      reads += 1;
+      return 0n;
+    };
+    const plans = planMainnetAnchors(baseEnv({ TOUCHSTONE_MAINNET_RELAYER_KEY: undefined }), dir);
+    expect((await checkRelayerForBatch(plans, 5, counting)).shortfalls).toEqual([]);
+    expect((await checkRelayerForBatch(planMainnetAnchors({}, dir), 5, counting)).lines).toEqual([]);
+    expect(reads).toBe(0);
+  });
+
+  it("keeps each ceiling above the first measured post (2026-12-01), so the guard is never tighter than reality", () => {
+    expect(base.perPostCeilingWei).toBeGreaterThan(358_000_000_000n); // 0.000000358 ETH
+    expect(arc.perPostCeilingWei).toBeGreaterThan(1_486_550_000_000_000n); // 0.00148655 USDC
   });
 });
