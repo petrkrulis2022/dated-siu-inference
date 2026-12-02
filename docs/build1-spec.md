@@ -3,6 +3,8 @@
 **Ship the index and the rail. No token.**
 _v1.0 · 2026-08-13 · Implements Datum_design_doc_v3.md §6_
 
+> **Status: historical.** Build 1 as specified on 2026-08-13 against design doc v3. Superseded for direction by design document v6.4 (wSIU retired; tokens testnet only until counsel), and by v7 once adopted. Kept unedited as the record of what build 1 set out to ship; where it differs from what shipped (for example, the MCP server now has five tools), `CLAUDE.md` and the code are current.
+
 ---
 
 ## 0. How to build this

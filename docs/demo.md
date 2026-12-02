@@ -22,9 +22,9 @@ Everything below is a genuine on-chain and off-chain action on Base Sepolia — 
 canned, or replayed. Two things are honestly labeled as illustrative rather than faked, because
 the alternative was fabricating numbers CLAUDE.md's first hard invariant forbids:
 
-1. **No real print exists in this environment yet.** `data/prints/` is empty — the harness has
-   never been run for real against paid provider APIs (see `docs/keys_needed_datum.md`). A real
-   `usd_per_siu` exchange rate therefore doesn't exist to quote against. Both sellers use the
+1. **This demo quotes an illustrative price, not a print.** Real prints are published daily in
+   `data/prints/` (since 2026-08-18), but when this demo was built none existed yet, and it still
+   quotes against a fixed illustrative rate rather than a published one. Both sellers use the
    same clearly-labeled illustrative `rate_usd_per_siu` (`pricing.ts`'s
    `DEMO_ILLUSTRATIVE_USD_PER_SIU`, `"0.0500"`), and the quote's
    `index_version`/`print_id`/`print_hash` are placeholder values
