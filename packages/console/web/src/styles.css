@@ -280,3 +280,48 @@ a {
 .arc-result-value a {
   color: var(--text);
 }
+
+.chat-row {
+  cursor: pointer;
+}
+.chat-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.chat-answer {
+  white-space: normal;
+  max-width: 420px;
+}
+.chat-detail {
+  white-space: normal;
+  background: rgba(255, 255, 255, 0.02);
+}
+.chat-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 0;
+}
+.chat-msg {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  max-width: 820px;
+}
+.chat-visitor {
+  align-self: flex-start;
+}
+.chat-assistant {
+  align-self: flex-end;
+  border-color: var(--accent);
+}
+.chat-meta {
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+.chat-kind {
+  margin-left: 6px;
+}
+.chat-text {
+  white-space: pre-wrap;
+  font-size: 13px;
+}

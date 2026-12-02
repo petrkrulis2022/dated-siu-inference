@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/payments", "/api/chat-digest"],
+  "include": ["/api/payments", "/api/chat-digest", "/api/chats"],
   "exclude": []
 }

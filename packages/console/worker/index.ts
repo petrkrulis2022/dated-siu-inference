@@ -4,19 +4,31 @@ import {
   CHAT_TODAY_SQL,
   summariseChatDigest,
 } from "../server/lib/chat-digest.js";
+import {
+  CALLS_FUNNEL_SQL,
+  CHATS_CONVERSATIONS_SQL,
+  CHATS_MESSAGES_SQL,
+  summariseChats,
+  summariseFunnel,
+  type ChatsReport,
+  type FunnelReport,
+} from "../server/lib/chats.js";
 import { PAYMENTS_SQL, summarisePayments, type PaymentRow } from "../server/lib/payments.js";
 
 /**
  * The console's one server-side piece: a Cloudflare Pages function ("advanced mode": this file is
- * built to dist/web/_worker.js) that answers two read-only routes from D1, so the console shows live
+ * built to dist/web/_worker.js) that answers three read-only routes from D1, so the console shows live
  * figures without any rebuild:
  *
  *   GET /api/payments     the settlement log (D1 "touchstone-settlements"), for the Payments tab;
  *   GET /api/chat-digest  the chat assistant's digest (D1 "touchstone-chat"), for the Chat tab. The
  *                         chat Worker no longer serves this publicly (2026-11-30).
+ *   GET /api/chats        the latest conversations with their transcripts (D1 "touchstone-chat") and the
+ *                         funnel of MCP calls by listing (D1 "touchstone-settlements"), for the Chats tab
+ *                         (owner's request, 2026-12-02).
  *
  * Everything else is the static console, which this function never touches (_routes.json sends only
- * these two paths here).
+ * these paths here).
  *
  * Read-only by construction: the only statements it can run are constant SELECTs, and nothing in the
  * request reaches a database. The console sits behind Cloudflare Access on both its addresses, and
@@ -85,9 +97,36 @@ async function chatDigest(env: Env): Promise<Response> {
   }
 }
 
+/**
+ * The Chats tab: the conversations and the call funnel, each read on its own, so one database being unavailable still shows the other. Each part is
+ * either its data or a plain error that names no database internals.
+ */
+async function chats(env: Env): Promise<Response> {
+  const read = async (db: D1Like | undefined, sql: string) => (db ? (await db.prepare(sql).all()).results : undefined);
+  let conversations: ChatsReport | { error: string };
+  let funnel: FunnelReport | { error: string };
+  try {
+    const [rows, messages] = await Promise.all([read(env.CHAT_DB, CHATS_CONVERSATIONS_SQL), read(env.CHAT_DB, CHATS_MESSAGES_SQL)]);
+    conversations =
+      rows && messages
+        ? summariseChats(rows as Record<string, unknown>[], messages as Record<string, unknown>[])
+        : { error: "The chat database is not connected to this deployment." };
+  } catch {
+    conversations = { error: "The chat database could not be read just now." };
+  }
+  try {
+    const rows = await read(env.SETTLEMENTS, CALLS_FUNNEL_SQL);
+    funnel = rows ? summariseFunnel(rows as Record<string, unknown>[]) : { error: "The call log is not connected to this deployment." };
+  } catch {
+    funnel = { error: "The call log could not be read just now." };
+  }
+  return json({ conversations, funnel }, 200);
+}
+
 const ROUTES: Record<string, (env: Env) => Promise<Response>> = {
   "/api/payments": payments,
   "/api/chat-digest": chatDigest,
+  "/api/chats": chats,
 };
 
 export default {

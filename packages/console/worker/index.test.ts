@@ -6,6 +6,7 @@ import {
   CHAT_TODAY_SQL,
   sumUsd,
 } from "../server/lib/chat-digest.js";
+import { CALLS_FUNNEL_SQL, CHATS_CONVERSATIONS_SQL, CHATS_MESSAGES_SQL } from "../server/lib/chats.js";
 import { PAYMENTS_SQL, type PaymentRow } from "../server/lib/payments.js";
 import worker from "./index.js";
 
@@ -159,5 +160,59 @@ describe("sumUsd", () => {
     expect(sumUsd(["0.1", "0.2"])).toBe("0.3");
     expect(sumUsd([])).toBe("0");
     expect(sumUsd(["1.5", "1e-7", "abc", "2"])).toBe("3.5");
+  });
+});
+
+describe("the console's Chats function", () => {
+  const CONV = {
+    session_id: "s-1", visitor_type: "agent", started_at: "2026-12-02T10:00:00.000Z", last_message_at: "2026-12-02T10:05:00.000Z",
+    message_count: 2, quote_offered: 1, paid_call_followed: 0, closing_asked_at: null, closing_answered: 0, errors: 0, ended_without_answer: 0,
+  };
+  const MSG = { session_id: "s-1", role: "user", content: "what does a quote cost?", created_at: "2026-12-02T10:01:00.000Z", kind: "message", cost_usd: null };
+  const CALL = { via: "direct", tool: "get_quote", kind: "challenge", calls: 3 };
+
+  function chatsEnv(opts: { noChat?: boolean; noSettlements?: boolean; chatFails?: boolean } = {}) {
+    const prepared: string[] = [];
+    const db = (rowsFor: (sql: string) => unknown[], fails = false) => ({
+      prepare: (sql: string) => (
+        prepared.push(sql),
+        { all: async () => { if (fails) throw new Error("D1 exploded: secret internals"); return { results: rowsFor(sql) }; } }
+      ),
+    });
+    const env = {
+      ASSETS: { fetch: async () => new Response("static asset") },
+      ...(opts.noChat ? {} : { CHAT_DB: db((sql) => (sql === CHATS_CONVERSATIONS_SQL ? [CONV] : [MSG]), opts.chatFails) }),
+      ...(opts.noSettlements ? {} : { SETTLEMENTS: db(() => [CALL]) }),
+    };
+    return { env, prepared };
+  }
+  const get = (env: ReturnType<typeof chatsEnv>["env"], path = "/api/chats") =>
+    worker.fetch(new Request(`https://console.example${path}`), env as never);
+
+  it("answers with the conversations, their transcripts and the call funnel, never cached", async () => {
+    const { env } = chatsEnv();
+    const res = await get(env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const body = (await res.json()) as { conversations: { conversations: { messages: { content: string }[] }[] }; funnel: { totals: { challenge: number } } };
+    expect(body.conversations.conversations[0]!.messages[0]!.content).toBe("what does a quote cost?");
+    expect(body.funnel.totals.challenge).toBe(3);
+  });
+
+  it("runs only its three fixed SELECTs, whatever the request says", async () => {
+    const { env, prepared } = chatsEnv();
+    await get(env, "/api/chats?session=x%27%3B%20DROP%20TABLE%20messages");
+    expect([...prepared].sort()).toEqual([CALLS_FUNNEL_SQL, CHATS_CONVERSATIONS_SQL, CHATS_MESSAGES_SQL].sort());
+  });
+
+  it("still shows one part when the other database is missing or failing, and leaks nothing of a failure", async () => {
+    const noChat = (await (await get(chatsEnv({ noChat: true }).env)).json()) as { conversations: { error: string }; funnel: { totals: unknown } };
+    expect(noChat.conversations.error).toMatch(/not connected/);
+    expect(noChat.funnel.totals).toBeDefined();
+    const failing = await (await get(chatsEnv({ chatFails: true }).env)).text();
+    expect(failing).toMatch(/could not be read/);
+    expect(failing).not.toMatch(/exploded|secret/);
+    const noCalls = (await (await get(chatsEnv({ noSettlements: true }).env)).json()) as { funnel: { error: string } };
+    expect(noCalls.funnel.error).toMatch(/not connected/);
   });
 });

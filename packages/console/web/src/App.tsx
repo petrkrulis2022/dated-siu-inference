@@ -7,6 +7,7 @@ import { ActivityPanel } from "./panels/ActivityPanel.js";
 import { QuotedVsPaidPanel } from "./panels/QuotedVsPaidPanel.js";
 import { HealthPanel } from "./panels/HealthPanel.js";
 import { ChatAnalyticsPanel } from "./panels/ChatAnalyticsPanel.js";
+import { ChatsPanel } from "./panels/ChatsPanel.js";
 import { ArcDemoPanel } from "./panels/ArcDemoPanel.js";
 import { PaymentsPanel } from "./panels/PaymentsPanel.js";
 
@@ -18,6 +19,7 @@ const TABS = [
   { id: "activity", label: "Agent activity" },
   { id: "quoted-vs-paid", label: "Quoted vs paid" },
   { id: "health", label: "Health" },
+  { id: "chats", label: "Chats" },
   { id: "chat", label: "Chat analytics" },
   { id: "arc-demo", label: "Arc live demo" },
 ] as const;
@@ -79,6 +81,7 @@ export function App(): React.JSX.Element {
       {tab === "activity" && <ActivityPanel config={config} />}
       {tab === "quoted-vs-paid" && <QuotedVsPaidPanel config={config} />}
       {tab === "health" && <HealthPanel config={config} />}
+      {tab === "chats" && <ChatsPanel />}
       {tab === "chat" && <ChatAnalyticsPanel />}
       {tab === "arc-demo" && <ArcDemoPanel />}
     </div>

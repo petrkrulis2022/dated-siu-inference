@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { fetchChatDigest, type ChatDigestResponse } from "../lib/chat-digest.js";
 
 /**
- * Read-only view into the chat widget's own analysis layer — no session content ever reaches
- * this panel, only aggregates (the console's GET /api/chat-digest never returns transcripts;
- * read them in the local viewer, `pnpm --filter @touchstone/chat-server run transcripts`).
+ * Read-only view into the chat widget's own analysis layer: aggregates only (GET /api/chat-digest
+ * returns no transcripts). The transcripts are on the Chats tab (ChatsPanel, GET /api/chats).
  * Matches every other panel's read-only, no-write-capable-import discipline; this one additionally
  * never imports anything wallet- or chain-related, since it has nothing to do with settlement.
  */

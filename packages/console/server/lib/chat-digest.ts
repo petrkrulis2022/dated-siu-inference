@@ -4,9 +4,9 @@
  * behind the console's Cloudflare Access login. Until 2026-11-30 the chat Worker served this at a
  * public GET /digest with no login; that route is gone (owner's decision).
  *
- * Aggregates only, never a transcript (the local viewer, packages/chat-server/src/cli/transcripts.ts,
- * is where transcripts are read). Every statement is a constant: nothing in a request reaches the
- * database; "today" is computed by SQLite itself.
+ * Aggregates only. Transcripts are on the Chats tab (./chats.ts, GET /api/chats, since 2026-12-02)
+ * and in the local viewer (packages/chat-server/cli/transcripts.ts). Every statement is a constant:
+ * nothing in a request reaches the database; "today" is computed by SQLite itself.
  */
 
 const TODAY_START = "strftime('%Y-%m-%dT00:00:00.000Z', 'now')";
