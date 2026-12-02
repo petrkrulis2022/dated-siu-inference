@@ -122,6 +122,14 @@ export interface AlertSink {
 
 export interface RouteGuardDeps {
   settler: StandardSettler;
+  /** The CAIP-2 network this guard decides for. */
+  network?: string;
+  /**
+   * "cdp" mode: Coinbase's read-only /supported check (../cdp-facilitator.ts `cdpSupported`). Refused
+   * credentials, or the network missing from its list, take the option out; an unreachable Coinbase
+   * does not (a payment then fails at /verify, before any money moves).
+   */
+  credentials?: () => Promise<{ ok: true; exactOn: string[] } | { ok: false; reason: string; status?: number }>;
   /** The route's lowest price in dollars: the network's minimum (every paid tool costs at least that). */
   priceUsd: string;
   db?: D1Like;
@@ -158,6 +166,33 @@ export function createRouteGuard(deps: RouteGuardDeps): { offered: () => Promise
   let cached: { at: number; value: boolean } | undefined;
 
   async function decide(): Promise<boolean> {
+    if (deps.settler === "cdp" && deps.credentials) {
+      let check: Awaited<ReturnType<NonNullable<RouteGuardDeps["credentials"]>>> | undefined;
+      try {
+        check = await deps.credentials();
+      } catch {
+        check = undefined;
+      }
+      if (check && !check.ok && (check.status === 401 || check.status === 403)) {
+        await deps.alerts.alert(
+          "cdp-credentials",
+          "Touchstone: Coinbase refused the facilitator credentials",
+          `${check.reason}. The standard x402 route is out of the 402 until CDP_API_KEY_ID and CDP_API_KEY_SECRET on touchstone-mcp are set again. Circle's Gateway route is unaffected.`,
+        );
+        return false;
+      }
+      if (check?.ok) {
+        if (deps.network && !check.exactOn.includes(deps.network)) {
+          await deps.alerts.alert(
+            "cdp-network",
+            "Touchstone: Coinbase does not settle the standard route's network",
+            `Coinbase's /supported does not list the exact scheme on ${deps.network}, so the standard x402 route is out of the 402. Circle's Gateway route is unaffected.`,
+          );
+          return false;
+        }
+        console.log(`[standard-route] Coinbase accepted our credentials; exact on ${deps.network ?? "?"} supported`);
+      }
+    }
     if (deps.settler === "cdp") {
       let n = CDP_FREE_SETTLEMENTS_PER_MONTH; // unreadable count: assume the paid tier
       if (deps.db) {

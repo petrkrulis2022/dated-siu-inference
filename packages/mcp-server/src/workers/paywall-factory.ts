@@ -1,7 +1,7 @@
 import { createToolPaywall, type PaywallOptions } from "../paywall.js";
 import { PROFILES, type NetworkProfile } from "../networks.js";
 import { createSelfSettler, type SelfSettledNetwork, type SelfSettler } from "../self-settled.js";
-import { createCdpSettler } from "../cdp-facilitator.js";
+import { cdpSupported, createCdpSettler } from "../cdp-facilitator.js";
 import { d1NonceStore, guardedSettler } from "../payment-guards.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { createRouteGuard, emailAlerts, type StandardSettler } from "./route-guard.js";
@@ -179,6 +179,16 @@ function buildPaywall(
         n.network,
         createRouteGuard({
           settler: kind,
+          network: n.network,
+          ...(kind === "cdp"
+            ? {
+                credentials: () =>
+                  cdpSupported({
+                    apiKeyId: env.CDP_API_KEY_ID as string,
+                    apiKeySecret: env.CDP_API_KEY_SECRET as string,
+                  }),
+              }
+            : {}),
           priceUsd: n.minimumPriceUsd,
           db: env.SETTLEMENTS as never,
           rpcUrl: rpcFor(n),

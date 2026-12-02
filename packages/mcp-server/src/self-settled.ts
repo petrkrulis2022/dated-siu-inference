@@ -111,8 +111,10 @@ export const KITE_MAINNET: SelfSettledNetwork = {
  * then the 402 offered only Circle's batched route, which standard wallets cannot pay: AgentCash's
  * real payment was refused with invalid_signature on 2026-12-02, nothing spent. USDC address from
  * Circle's published list; its EIP-712 domain ("USD Coin", "2") read from the contract on chain the
- * same day. $0.003 minimum (owner's decision): each payment is its own transaction, unlike Circle's
- * batched route, which keeps the tool's own $0.001.
+ * same day. $0.002 minimum (owner's decision, 2026-12-02, lowered from $0.003 before launch): each
+ * payment is its own transaction, unlike Circle's batched route, which keeps the tool's own $0.001.
+ * Coinbase pays the gas; its worst-case fee ($0.001 after 1,000 settlements a month) is then exactly
+ * half, which the cost guard (./workers/route-guard.ts, `affordable`, <=) still allows.
  */
 export const BASE_MAINNET_USDC: SelfSettledNetwork = {
   network: "eip155:8453",
@@ -122,7 +124,7 @@ export const BASE_MAINNET_USDC: SelfSettledNetwork = {
   asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   decimals: 6,
   eip712: { name: "USD Coin", version: "2" },
-  minimumPriceUsd: "0.003",
+  minimumPriceUsd: "0.002",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   listFirst: true,
 };
@@ -136,7 +138,7 @@ export const BASE_SEPOLIA_USDC: SelfSettledNetwork = {
   asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
   decimals: 6,
   eip712: { name: "USDC", version: "2" },
-  minimumPriceUsd: "0.003",
+  minimumPriceUsd: "0.002",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   listFirst: true,
 };

@@ -176,7 +176,7 @@ describe("recordCall on the standard route", () => {
       "convert",
       {
         payer: "0xbEee12b73446388f849CD21BBE17871121341d00",
-        amount: "3000",
+        amount: "2000",
         network: "eip155:8453",
         transaction: "0xtx",
         route: "facilitator",
