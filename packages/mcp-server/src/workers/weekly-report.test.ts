@@ -8,6 +8,8 @@ import {
   sendWeeklyReport,
   type CountRow,
   type PaidRow,
+  AGENT_ROWS_SQL,
+  UNRECONCILED_COUNT_SQL,
 } from "./weekly-report.js";
 
 const WEEK = {
@@ -154,6 +156,9 @@ function fakeEnv(opts: { to?: string; noEmail?: boolean; sendThrows?: boolean } 
             queries.push({ sql, args });
             if (sql === PAID_ROWS_SQL)
               return { results: [paid({ via: "registry", traffic: "organic", payer: ORGANIC_A })] };
+            if (sql === AGENT_ROWS_SQL)
+              return { results: [{ agent_class: "unknown", agent: "my-buyer-agent/1.0", calls: 3 }] };
+            if (sql === UNRECONCILED_COUNT_SQL) return { results: [{ n: 2 }] };
             return { results: [{ via: "registry", kind: "free", calls: 4 }] };
           },
         }),
@@ -190,6 +195,8 @@ describe("sendWeeklyReport", () => {
     expect(f.queries).toEqual([
       { sql: PAID_ROWS_SQL, args: ["2026-11-23T00:00:00.000Z", "2026-11-30T00:00:00.000Z"] },
       { sql: COUNT_ROWS_SQL, args: ["2026-11-23", "2026-11-30"] },
+      { sql: AGENT_ROWS_SQL, args: ["2026-11-23", "2026-11-30"] },
+      { sql: UNRECONCILED_COUNT_SQL, args: [] },
     ]);
     expect(f.sent).toHaveLength(1);
     const message = f.sent[0] as { to: string; from: unknown; subject: string; text: string };
@@ -197,6 +204,8 @@ describe("sendWeeklyReport", () => {
     expect(message.from).toEqual(REPORT_FROM);
     expect(REPORT_FROM.email).toBe("reports@touchstoneassay.com");
     expect(message.text).toContain(ORGANIC_A);
+    expect(message.text).toContain("my-buyer-agent/1.0");
+    expect(message.text).toContain("2 Gateway payments not yet traced to a settlement transaction");
   });
 
   it("skips, and says why, when the recipient secret is not set", async () => {
@@ -230,5 +239,38 @@ describe("sendWeeklyReport", () => {
     for (const call of err.mock.calls)
       expect(JSON.stringify(call)).not.toContain("owner@example.com");
     err.mockRestore();
+  });
+});
+
+describe("the 402s-by-agent section", () => {
+  const week = { start: new Date("2026-11-30T00:00:00Z"), end: new Date("2026-12-07T00:00:00Z"), paid: [], counts: [] };
+
+  it("lists unknown agents first, then monitors, then us, busiest first, with totals", () => {
+    const { text } = buildWeeklyReport({
+      ...week,
+      agents: [
+        { agent_class: "monitor", agent: "x402-observer/1.0 (uptime+trust monitor)", calls: 24 },
+        { agent_class: "unknown", agent: "node", calls: 72 },
+        { agent_class: "us", agent: "touchstone-internal-test", calls: 4 },
+        { agent_class: "unknown", agent: "my-buyer-agent/1.0", calls: 2 },
+      ],
+      unreconciled: 0,
+    });
+    const section = text.slice(text.indexOf("402s BY AGENT STRING"));
+    const order = ["Unknown", "    72  node", "     2  my-buyer-agent/1.0", "Known monitors", "x402-observer", "Us (", "touchstone-internal-test"];
+    let at = 0;
+    for (const piece of order) {
+      const i = section.indexOf(piece, at);
+      expect(i, piece).toBeGreaterThanOrEqual(0);
+      at = i;
+    }
+    expect(section).toContain("Unknown (look here for a buyer who failed to pay): 74 402s");
+    expect(text).toContain("Every Gateway payment is traced to its settlement transaction.");
+  });
+
+  it("says when the agent counts could not be read, rather than showing nothing", () => {
+    const { text } = buildWeeklyReport({ ...week });
+    expect(text).toContain("Not available this week");
+    expect(text).not.toContain("traced to");
   });
 });

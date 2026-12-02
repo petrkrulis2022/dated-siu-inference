@@ -1,4 +1,10 @@
-import type { ExactRequirements, PaymentPayload, SelfSettler, SettleOutcome } from "./self-settled.js";
+import type {
+  ExactRequirements,
+  PaymentPayload,
+  SelfSettler,
+  SettleOutcome,
+  VerifyOutcome,
+} from "./self-settled.js";
 
 /**
  * Coinbase's hosted x402 facilitator (CDP) as one settler for the standard x402 route (owner's
@@ -136,51 +142,67 @@ export function createCdpSettler(creds: CdpCredentials, options: CdpSettlerOptio
     return { status: response.status, data };
   }
 
-  return {
-    async verifyAndSettle(payload: PaymentPayload, requirements: ExactRequirements): Promise<SettleOutcome> {
-      const body = {
-        x402Version: (payload as { x402Version?: number }).x402Version ?? 2,
-        paymentPayload: payload,
-        paymentRequirements: requirements,
-      };
+  const bodyOf = (payload: PaymentPayload, requirements: ExactRequirements) => ({
+    x402Version: (payload as { x402Version?: number }).x402Version ?? 2,
+    paymentPayload: payload,
+    paymentRequirements: requirements,
+  });
 
-      const verified = await post<VerifyBody>("verify", body);
-      if (verified.status === 401 || verified.status === 403) {
-        return { ok: false, reason: `facilitator refused our credentials (${verified.status})` };
-      }
-      if (!verified.data?.isValid) {
-        return {
-          ok: false,
-          reason:
-            verified.data?.invalidReason ?? verified.data?.invalidMessage ?? `facilitator verify failed (${verified.status})`,
-        };
-      }
-
-      const settled = await post<SettleBody>("settle", body);
-      const s = settled.data;
-      if (s?.success && s.transaction) {
-        return {
-          ok: true,
-          payer: s.payer ?? verified.data.payer ?? "",
-          transaction: s.transaction,
-          network: s.network ?? requirements.network,
-          settledBy: "facilitator",
-        };
-      }
-      if (s?.errorReason === "settlement_pending" && s.transaction) {
-        return {
-          ok: true,
-          payer: s.payer ?? verified.data.payer ?? "",
-          transaction: s.transaction,
-          network: s.network ?? requirements.network,
-          settledBy: "facilitator",
-          unconfirmed: true,
-        };
-      }
+  /** /verify: free at Coinbase, moves nothing. */
+  async function verify(payload: PaymentPayload, requirements: ExactRequirements): Promise<VerifyOutcome> {
+    const verified = await post<VerifyBody>("verify", bodyOf(payload, requirements));
+    if (verified.status === 401 || verified.status === 403) {
+      return { ok: false, reason: `facilitator refused our credentials (${verified.status})` };
+    }
+    if (!verified.data?.isValid) {
       return {
         ok: false,
-        reason: s?.errorReason ?? s?.errorMessage ?? `facilitator settle failed (${settled.status})`,
+        reason:
+          verified.data?.invalidReason ??
+          verified.data?.invalidMessage ??
+          `facilitator verify failed (${verified.status})`,
       };
+    }
+    return { ok: true, payer: verified.data.payer ?? "" };
+  }
+
+  /** /settle: submits the authorization; the only step that moves money. */
+  async function settle(payload: PaymentPayload, requirements: ExactRequirements): Promise<SettleOutcome> {
+    const settled = await post<SettleBody>("settle", bodyOf(payload, requirements));
+    const s = settled.data;
+    if (s?.success && s.transaction) {
+      return {
+        ok: true,
+        payer: s.payer ?? "",
+        transaction: s.transaction,
+        network: s.network ?? requirements.network,
+        settledBy: "facilitator",
+      };
+    }
+    if (s?.errorReason === "settlement_pending" && s.transaction) {
+      return {
+        ok: true,
+        payer: s.payer ?? "",
+        transaction: s.transaction,
+        network: s.network ?? requirements.network,
+        settledBy: "facilitator",
+        unconfirmed: true,
+      };
+    }
+    return {
+      ok: false,
+      reason: s?.errorReason ?? s?.errorMessage ?? `facilitator settle failed (${settled.status})`,
+    };
+  }
+
+  return {
+    verify,
+    settle,
+    async verifyAndSettle(payload, requirements) {
+      const verified = await verify(payload, requirements);
+      if (!verified.ok) return verified;
+      const settled = await settle(payload, requirements);
+      return settled.ok && !settled.payer ? { ...settled, payer: verified.payer } : settled;
     },
   };
 }

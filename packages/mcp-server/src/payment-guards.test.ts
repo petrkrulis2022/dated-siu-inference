@@ -170,3 +170,55 @@ describe("guardedSettler", () => {
     expect(await g.verifyAndSettle(payment(), requirements)).toEqual({ ok: false, reason: "insufficient_funds" });
   });
 });
+
+describe("guardedSettler with a two-step settler (verify, then settle)", () => {
+  const settled = { ok: true as const, payer: "", transaction: "0xtx", network: "eip155:8453", settledBy: "facilitator" as const };
+
+  function twoStep(verifyOk: boolean) {
+    const calls: string[] = [];
+    const inner: SelfSettler = {
+      verifyAndSettle: vi.fn(async () => settled),
+      verify: vi.fn(async () => {
+        calls.push("verify");
+        return verifyOk ? { ok: true as const, payer: BUYER } : { ok: false as const, reason: "invalid_signature" };
+      }),
+      settle: vi.fn(async () => {
+        calls.push("settle");
+        return settled;
+      }),
+    };
+    const claim = vi.fn<NonceStore["claim"]>(async () => {
+      calls.push("claim");
+      return true;
+    });
+    const g = guardedSettler(inner, {
+      rpcUrl: "https://rpc",
+      nonces: { claim },
+      confirm: async () => ({ gasUsed: "1", effectiveGasPriceWei: "1" }),
+      now: () => NOW,
+    });
+    return { g, inner, claim, calls };
+  }
+
+  it("a payload whose signature does not verify never claims a nonce or settles", async () => {
+    const { g, claim, inner, calls } = twoStep(false);
+    expect(await g.verifyAndSettle(payment(), requirements)).toEqual({ ok: false, reason: "invalid_signature" });
+    expect(claim).not.toHaveBeenCalled();
+    expect(inner.settle).not.toHaveBeenCalled();
+    expect(calls).toEqual(["verify"]);
+  });
+
+  it("a valid one is verified, then claims its nonce, then settles, and keeps the verified payer", async () => {
+    const { g, calls, inner } = twoStep(true);
+    expect(await g.verifyAndSettle(payment(), requirements)).toMatchObject({ ok: true, payer: BUYER, transaction: "0xtx" });
+    expect(calls).toEqual(["verify", "claim", "settle"]);
+    expect(inner.verifyAndSettle).not.toHaveBeenCalled();
+  });
+
+  it("a replay of a valid one is refused after verify, before settle", async () => {
+    const { g, claim, inner } = twoStep(true);
+    claim.mockResolvedValue(false);
+    expect(await g.verifyAndSettle(payment(), requirements)).toEqual({ ok: false, reason: "this authorization was already used" });
+    expect(inner.settle).not.toHaveBeenCalled();
+  });
+});

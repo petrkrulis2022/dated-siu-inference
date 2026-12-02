@@ -160,3 +160,23 @@ describe("cdpSupported", () => {
     });
   });
 });
+
+describe("createCdpSettler's two steps", () => {
+  it("verify only calls /verify; settle only calls /settle", async () => {
+    const { secret } = await cdpStyleKey();
+    const urls: string[] = [];
+    const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async (url) => {
+      urls.push(url);
+      return new Response(
+        JSON.stringify(url.endsWith("/verify") ? { isValid: true, payer: "0xBuyer" } : { success: true, transaction: "0xtx" }),
+      );
+    });
+    const settler = createCdpSettler({ apiKeyId: "id", apiKeySecret: secret }, { fetch });
+    const requirements = exactRequirementsFor(BASE_MAINNET_USDC, "$0.001", TREASURY);
+    const payload = { x402Version: 2, accepted: requirements, payload: {} } as unknown as PaymentPayload;
+    expect(await settler.verify?.(payload, requirements)).toEqual({ ok: true, payer: "0xBuyer" });
+    expect(urls).toEqual([`${CDP_FACILITATOR_URL}/verify`]);
+    expect(await settler.settle?.(payload, requirements)).toMatchObject({ ok: true, transaction: "0xtx" });
+    expect(urls).toEqual([`${CDP_FACILITATOR_URL}/verify`, `${CDP_FACILITATOR_URL}/settle`]);
+  });
+});

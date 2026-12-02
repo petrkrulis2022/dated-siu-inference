@@ -1,5 +1,6 @@
 import type { AnalyticsEngineDataset, D1Database } from "@cloudflare/workers-types";
 import { countCall, utcDay } from "./calls-daily.js";
+import { countChallengeAgent } from "./challenge-agents.js";
 
 /**
  * The measures behind the SIU price in 402s (owner's approval, 2026-11-26), written to the same
@@ -62,6 +63,8 @@ export function recordChallenge(
   sessionId: string | undefined,
   /** The listing that brought the call (./channel.ts), as the last blob. */
   channel: string = "direct",
+  /** The client's own User-Agent, for the weekly 402s-by-agent line (./challenge-agents.ts). */
+  userAgent?: string,
 ): void {
   write(env, ctx, sessionId, (tag) => ({
     blobs: ["challenge", tool, profile, siuPriced ? "siu" : "usdc-only", tag, channel],
@@ -72,6 +75,11 @@ export function recordChallenge(
   ctx.waitUntil(
     countCall(env.SETTLEMENTS, { day: utcDay(new Date()), tool, via: channel, kind: "challenge" }, (err) =>
       console.error("challenge count write failed:", err),
+    ),
+  );
+  ctx.waitUntil(
+    countChallengeAgent(env.SETTLEMENTS, userAgent, channel, new Date(), (err) =>
+      console.error("challenge agent count write failed:", err),
     ),
   );
 }

@@ -210,9 +210,17 @@ export type SettleOutcome =
     }
   | { ok: false; reason: string };
 
-/** Verifies and settles one payment on one self-settled network. */
+export type VerifyOutcome = { ok: true; payer: string } | { ok: false; reason: string };
+
+/**
+ * Verifies and settles one payment on one self-settled network. A settler may also offer the two
+ * steps apart (`verify`, then `settle`): ./payment-guards.ts then claims the payment's nonce between
+ * them, so a payload whose signature does not verify never writes a row or burns a nonce.
+ */
 export interface SelfSettler {
   verifyAndSettle(payload: PaymentPayload, requirements: ExactRequirements): Promise<SettleOutcome>;
+  verify?(payload: PaymentPayload, requirements: ExactRequirements): Promise<VerifyOutcome>;
+  settle?(payload: PaymentPayload, requirements: ExactRequirements): Promise<SettleOutcome>;
 }
 
 /**
@@ -245,30 +253,43 @@ export function createSelfSettler(net: SelfSettledNetwork, settlerPrivateKey: st
   });
   const facilitator = new ExactEvmScheme(signer);
 
-  return {
-    async verifyAndSettle(payload, requirements) {
-      const reqs = requirements as unknown as Requirements;
-      const verified = await facilitator.verify(payload, reqs);
-      if (!verified.isValid) {
-        return {
-          ok: false,
-          reason: verified.invalidReason ?? verified.invalidMessage ?? "invalid payment",
-        };
-      }
-      const settled = await facilitator.settle(payload, reqs);
-      if (!settled.success) {
-        return {
-          ok: false,
-          reason: settled.errorReason ?? settled.errorMessage ?? "settlement failed",
-        };
-      }
+  const verify = async (
+    payload: PaymentPayload,
+    requirements: ExactRequirements,
+  ): Promise<VerifyOutcome> => {
+    const verified = await facilitator.verify(payload, requirements as unknown as Requirements);
+    return verified.isValid
+      ? { ok: true, payer: verified.payer ?? "" }
+      : { ok: false, reason: verified.invalidReason ?? verified.invalidMessage ?? "invalid payment" };
+  };
+  const settle = async (
+    payload: PaymentPayload,
+    requirements: ExactRequirements,
+  ): Promise<SettleOutcome> => {
+    const settled = await facilitator.settle(payload, requirements as unknown as Requirements);
+    if (!settled.success) {
       return {
-        ok: true,
-        payer: settled.payer ?? verified.payer ?? "",
-        transaction: settled.transaction,
-        network: settled.network,
-        settledBy: "self",
+        ok: false,
+        reason: settled.errorReason ?? settled.errorMessage ?? "settlement failed",
       };
+    }
+    return {
+      ok: true,
+      payer: settled.payer ?? "",
+      transaction: settled.transaction,
+      network: settled.network,
+      settledBy: "self",
+    };
+  };
+
+  return {
+    verify,
+    settle,
+    async verifyAndSettle(payload, requirements) {
+      const verified = await verify(payload, requirements);
+      if (!verified.ok) return verified;
+      const settled = await settle(payload, requirements);
+      return settled.ok && !settled.payer ? { ...settled, payer: verified.payer } : settled;
     },
   };
 }

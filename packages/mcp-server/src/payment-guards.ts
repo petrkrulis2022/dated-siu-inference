@@ -10,7 +10,9 @@ import type { ExactRequirements, PaymentPayload, SelfSettler, SettleOutcome } fr
  *     against the server's own requirements by ./self-settled.ts `sameTerms`; the signature binds
  *     them through the EIP-712 domain, which the settler verifies.)
  *  2. The authorization's nonce has never been seen before (a D1 table with the nonce as key, so a
- *     replayed or concurrently resubmitted payment is refused before anything settles).
+ *     replayed or concurrently resubmitted payment is refused before anything settles). When the
+ *     settler offers verify and settle apart, the nonce is claimed only after the signature
+ *     verifies (owner's follow-up, 2026-12-02): a forged or unsigned payload never writes a row.
  *  3. Settlement, then the receipt read back from the chain: status success, and a USDC Transfer from
  *     the payer to the treasury of at least the price in that transaction. Only then is the result
  *     served. An unpaid result is never served.
@@ -170,6 +172,15 @@ export function guardedSettler(inner: SelfSettler, opts: GuardOptions): SelfSett
       if (refused) return { ok: false, reason: refused };
       const a = authorizationOf(payload) as Authorization;
 
+      // Two-step settlers: the free /verify first, so only a validly signed payment claims a nonce.
+      const twoStep = inner.verify && inner.settle ? { verify: inner.verify, settle: inner.settle } : undefined;
+      let verifiedPayer: string | undefined;
+      if (twoStep) {
+        const verified = await twoStep.verify(payload, requirements);
+        if (!verified.ok) return verified;
+        verifiedPayer = verified.payer;
+      }
+
       let fresh: boolean;
       try {
         fresh = await opts.nonces.claim({
@@ -183,7 +194,11 @@ export function guardedSettler(inner: SelfSettler, opts: GuardOptions): SelfSett
       }
       if (!fresh) return { ok: false, reason: "this authorization was already used" };
 
-      const outcome = await inner.verifyAndSettle(payload, requirements);
+      const settled = twoStep
+        ? await twoStep.settle(payload, requirements)
+        : await inner.verifyAndSettle(payload, requirements);
+      const outcome =
+        settled.ok && !settled.payer && verifiedPayer ? { ...settled, payer: verifiedPayer } : settled;
       if (!outcome.ok) return outcome;
 
       let confirmed: Confirmation | undefined;

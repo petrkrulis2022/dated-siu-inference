@@ -30,6 +30,22 @@ export const PAID_ROWS_SQL =
 export const COUNT_ROWS_SQL =
   "SELECT via, kind, SUM(calls) AS calls FROM calls_daily WHERE day >= ?1 AND day < ?2 GROUP BY via, kind";
 
+/** 402s by agent string (./challenge-agents.ts), for the week. */
+export const AGENT_ROWS_SQL =
+  "SELECT agent_class, agent, SUM(calls) AS calls FROM challenges_by_agent WHERE day >= ?1 AND day < ?2 GROUP BY agent_class, agent";
+/** Gateway payments whose settlement batch transaction is still unknown (./reconcile.ts fills them). */
+export const UNRECONCILED_COUNT_SQL =
+  "SELECT COUNT(*) AS n FROM settlements WHERE route = 'gateway-batched' AND (batch_tx IS NULL OR batch_tx = '')";
+
+export interface AgentRow {
+  agent_class: string;
+  agent: string;
+  calls: number;
+}
+
+/** How many agent strings the report lists per class. */
+const AGENTS_PER_CLASS = 10;
+
 /** The day the call counter started; weeks before it have no free-call or 402 counts. */
 export const COUNTING_SINCE = "2026-11-30";
 
@@ -99,6 +115,10 @@ export function buildWeeklyReport(input: {
   end: Date;
   paid: readonly PaidRow[];
   counts: readonly CountRow[];
+  /** 402s by agent string; undefined when they could not be read. */
+  agents?: readonly AgentRow[];
+  /** Gateway payments not yet traced to a chain transaction; undefined when unknown. */
+  unreconciled?: number;
 }): { subject: string; text: string } {
   const lastDay = isoDay(new Date(input.end.getTime() - DAY_MS));
   const subject = `Touchstone: calls by listing, week of ${isoDay(input.start)}`;
@@ -192,6 +212,42 @@ export function buildWeeklyReport(input: {
     lines.push(`Total: ${plural(free, "free call")}, ${challenges} 402s shown.`);
   }
 
+  // 402s by agent string: a real buyer who saw a price and did not pay should stand out here.
+  lines.push("", "402s BY AGENT STRING (the User-Agent each client sent)");
+  if (input.agents === undefined) {
+    lines.push("Not available this week (the agent counts could not be read).");
+  } else if (input.agents.length === 0) {
+    lines.push("No 402s with an agent string counted this week.");
+  } else {
+    const classes: { key: string; title: string }[] = [
+      { key: "unknown", title: "Unknown (look here for a buyer who failed to pay)" },
+      { key: "monitor", title: "Known monitors and crawlers" },
+      { key: "us", title: "Us (Touchstone's own tests and services)" },
+    ];
+    for (const { key, title } of classes) {
+      const rows = input.agents
+        .filter((r) => r.agent_class === key)
+        .sort((a, b) => Number(b.calls) - Number(a.calls) || a.agent.localeCompare(b.agent));
+      const total = rows.reduce((n, r) => n + Number(r.calls), 0);
+      lines.push(`  ${title}: ${total} 402s`);
+      for (const r of rows.slice(0, AGENTS_PER_CLASS)) {
+        lines.push(`    ${String(r.calls).padStart(5)}  ${r.agent}`);
+      }
+      if (rows.length > AGENTS_PER_CLASS) {
+        lines.push(`    … and ${plural(rows.length - AGENTS_PER_CLASS, "more agent string")}`);
+      }
+    }
+  }
+
+  if (input.unreconciled !== undefined) {
+    lines.push(
+      "",
+      input.unreconciled === 0
+        ? "Every Gateway payment is traced to its settlement transaction."
+        : `${plural(input.unreconciled, "Gateway payment")} not yet traced to a settlement transaction (the daily reconciliation retries).`,
+    );
+  }
+
   lines.push(
     "",
     "How to read this:",
@@ -253,7 +309,24 @@ export async function sendWeeklyReport(
     return { sent: false, reason: "database read failed" };
   }
 
-  const { subject, text } = buildWeeklyReport({ start, end, paid, counts });
+  // The agent counts and the reconciliation count are extras: a failure leaves them out, never the report.
+  let agents: AgentRow[] | undefined;
+  let unreconciled: number | undefined;
+  try {
+    agents = (
+      await env.SETTLEMENTS.prepare(AGENT_ROWS_SQL).bind(isoDay(start), isoDay(end)).all<AgentRow>()
+    ).results;
+  } catch {
+    agents = undefined;
+  }
+  try {
+    const row = await env.SETTLEMENTS.prepare(UNRECONCILED_COUNT_SQL).bind().all<{ n: number }>();
+    unreconciled = Number(row.results[0]?.n ?? 0);
+  } catch {
+    unreconciled = undefined;
+  }
+
+  const { subject, text } = buildWeeklyReport({ start, end, paid, counts, agents, unreconciled });
   try {
     const { messageId } = await env.REPORT_EMAIL.send({
       to: env.REPORT_TO,
