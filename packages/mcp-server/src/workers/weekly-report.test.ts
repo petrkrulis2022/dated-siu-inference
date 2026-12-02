@@ -87,12 +87,12 @@ describe("buildWeeklyReport", () => {
     const line = (via: string, traffic: string) =>
       text.split("\n").find((l) => l.includes(via) && l.includes(traffic)) ?? "";
     // registry/organic: 3 calls, 2 wallets, 0.004000 USDC (Base and Arc are both USDC, 6 decimals)
-    expect(line("registry", "organic")).toMatch(/registry\s+organic\s+3\s+2\s+0\.004000 USDC/);
+    expect(line("registry", "unlabelled")).toMatch(/registry\s+unlabelled\s+3\s+2\s+0\.004000 USDC/);
     expect(line("direct", "internal")).toMatch(/direct\s+internal\s+2\s+1\s+0\.003000 USDC/);
-    expect(text).toContain("Total: 5 paid calls, 0.007000 USDC. Organic: 3 calls from 2 wallets.");
+    expect(text).toContain("Total: 5 paid calls, 0.007000 USDC. Unlabelled (to confirm): 3 calls from 2 wallets.");
   });
 
-  it("lists every organic paying wallet in full, and never an internal one", () => {
+  it("lists every unlabelled paying wallet in full, never an internal one, and never calls them organic or sales", () => {
     const rows = [
       paid({ via: "registry", traffic: "organic", payer: ORGANIC_A }),
       paid({ via: "x402scan", traffic: "organic", payer: ORGANIC_B }),
@@ -272,5 +272,19 @@ describe("the 402s-by-agent section", () => {
     const { text } = buildWeeklyReport({ ...week });
     expect(text).toContain("Not available this week");
     expect(text).not.toContain("traced to");
+  });
+});
+
+describe("the report's classes", () => {
+  it("never says organic: a wallet off the label list is unlabelled until the owner confirms it", () => {
+    const { text } = buildWeeklyReport({
+      start: new Date("2026-11-30T00:00:00Z"),
+      end: new Date("2026-12-07T00:00:00Z"),
+      paid: [paid({ via: "x402scan", traffic: "organic", payer: ORGANIC_A }), paid({ via: "direct", traffic: "confirmed", payer: ORGANIC_B })],
+      counts: [],
+    });
+    expect(text.toLowerCase()).not.toContain("organic");
+    expect(text).toMatch(/x402scan\s+unlabelled\s+1\s+1/);
+    expect(text).toMatch(/direct\s+sale\s+1\s+1/);
   });
 });
