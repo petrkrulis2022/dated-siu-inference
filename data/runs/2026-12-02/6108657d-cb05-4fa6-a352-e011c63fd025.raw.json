@@ -1,0 +1,39 @@
+{
+  "id": "f2f27e06-87ad-4a1e-8254-7071491898e4",
+  "object": "chat.completion",
+  "created": 1796172786,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "BF668B\n56CE85\n2656F8\n921181",
+        "reasoning_content": "I am scanning the archive log for access codes. I will list each one in order of appearance.\n\nI found four access codes: BF668B, 56CE85, 2656F8, and 921181. I am checking for more.\n\nI found no fifth access code. The document ends after the northern annex.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 23061,
+    "completion_tokens": 15,
+    "total_tokens": 23513,
+    "prompt_tokens_details": {
+      "text_tokens": 23061,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 437,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 471060000
+  },
+  "system_fingerprint": "fp_30a3f398e5",
+  "service_tier": "default"
+}

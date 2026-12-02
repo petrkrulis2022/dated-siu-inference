@@ -1,0 +1,25 @@
+{
+  "run_id": "bd06f17c-0963-4696-9970-1f061e727721",
+  "model_id": "mistral-small-3.2-24b-instruct",
+  "task_class": "T2",
+  "instance_id": "T2-03",
+  "seed": 1476147718,
+  "attempt": 1,
+  "usage": {
+    "input": 22806,
+    "output": 46,
+    "cached_input": 48,
+    "reasoning": 0
+  },
+  "latency_ms": 3039,
+  "gate_passed": true,
+  "raw_response_ref": "bd06f17c-0963-4696-9970-1f061e727721.raw.json",
+  "deviations": [
+    "retry 1: OpenAI-compatible request failed: 429",
+    "retry 2: OpenAI-compatible request failed: 429",
+    "retry 3: OpenAI-compatible request failed: 429",
+    "retry 4: OpenAI-compatible request failed: 429"
+  ],
+  "service_tier": null,
+  "billed_usd": "0.00206442"
+}

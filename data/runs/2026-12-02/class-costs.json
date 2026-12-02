@@ -1,0 +1,433 @@
+{
+  "version": 1,
+  "print_id": "2026-12-02",
+  "date": "2026-12-02",
+  "print_body_hash": "0x3db85cfea4b61f01e139eff6e0cbcc3b1e3c413e7e742d7d969b8a4f59bc3a97",
+  "methodology_revision": "rules-2026-11-21",
+  "price_snapshot_ref": "price-snapshot-merged-2026-12-02T00-50-37.730Z.json",
+  "class_weights": {
+    "T1": "0.50",
+    "T2": "0.30",
+    "T3": "0.20"
+  },
+  "task_classes": {
+    "T1": "structured extraction",
+    "T2": "long-context lookup",
+    "T3": "code"
+  },
+  "notes": [
+    "Derived from this print's own executed runs and priced exactly as the print priced them. Not part of the signed print; changes no published value.",
+    "class_cost_usd is the print's class cost (attempts to first pass, averaged over passing instances); the print's basket cost is the class_weights-weighted sum of the three.",
+    "all_in_cost_per_pass_usd divides everything spent on the class, failed instances included, by the number of passing instances.",
+    "Money figures are unrounded decimal strings in USD. Results are on Touchstone's generated benchmark tasks of each class, not on any caller's own task."
+  ],
+  "models": [
+    {
+      "model_id": "deepseek-v3.2",
+      "family": "deepseek/deepseek-v3.2",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.001821"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.0002455",
+          "spend_usd": "0.0012275",
+          "all_in_cost_per_pass_usd": "0.0002455",
+          "median_latency_ms": "3039"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.00562928",
+          "spend_usd": "0.0281464",
+          "all_in_cost_per_pass_usd": "0.00562928",
+          "median_latency_ms": "3037"
+        },
+        "T3": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.000047624",
+          "spend_usd": "0.00023812",
+          "all_in_cost_per_pass_usd": "0.000047624",
+          "median_latency_ms": "3020"
+        }
+      }
+    },
+    {
+      "model_id": "llama-3.3-70b-deepinfra",
+      "family": "meta-llama/llama-3.3-70b-instruct",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.000719"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.00010786",
+          "spend_usd": "0.0005393",
+          "all_in_cost_per_pass_usd": "0.00010786",
+          "median_latency_ms": "3023"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 3,
+          "attempts": 5,
+          "class_cost_usd": "0.002189626666666666666666666666666666666667",
+          "spend_usd": "0.01085426",
+          "all_in_cost_per_pass_usd": "0.003618086666666666666666666666666666666667",
+          "median_latency_ms": "3041"
+        },
+        "T3": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 7,
+          "class_cost_usd": "0.000039572",
+          "spend_usd": "0.00019786",
+          "all_in_cost_per_pass_usd": "0.000039572",
+          "median_latency_ms": "2472"
+        }
+      }
+    },
+    {
+      "model_id": "mistral-small-3.2-24b-instruct",
+      "family": "mistralai/mistral-small-3.2-24b-instruct",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.000653"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.000094406",
+          "spend_usd": "0.00047203",
+          "all_in_cost_per_pass_usd": "0.000094406",
+          "median_latency_ms": "3705"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.00200238",
+          "spend_usd": "0.0100119",
+          "all_in_cost_per_pass_usd": "0.00200238",
+          "median_latency_ms": "3057"
+        },
+        "T3": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.00002466",
+          "spend_usd": "0.0001233",
+          "all_in_cost_per_pass_usd": "0.00002466",
+          "median_latency_ms": "3014"
+        }
+      }
+    },
+    {
+      "model_id": "mistral-small-3.2-24b-deepinfra",
+      "family": "mistralai/mistral-small-3.2-24b-instruct",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.000545"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.000082365",
+          "spend_usd": "0.000411825",
+          "all_in_cost_per_pass_usd": "0.000082365",
+          "median_latency_ms": "1706"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.00166793",
+          "spend_usd": "0.00833965",
+          "all_in_cost_per_pass_usd": "0.00166793",
+          "median_latency_ms": "2752"
+        },
+        "T3": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.00001824",
+          "spend_usd": "0.0000912",
+          "all_in_cost_per_pass_usd": "0.00001824",
+          "median_latency_ms": "1491"
+        }
+      }
+    },
+    {
+      "model_id": "qwen-2.5-72b-instruct",
+      "family": "qwen/qwen-2.5-72b-instruct",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.002524"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.000347632",
+          "spend_usd": "0.00173816",
+          "all_in_cost_per_pass_usd": "0.000347632",
+          "median_latency_ms": "3021"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.007794992",
+          "spend_usd": "0.03897496",
+          "all_in_cost_per_pass_usd": "0.007794992",
+          "median_latency_ms": "3038"
+        },
+        "T3": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.000060008",
+          "spend_usd": "0.00030004",
+          "all_in_cost_per_pass_usd": "0.000060008",
+          "median_latency_ms": "3015"
+        }
+      }
+    },
+    {
+      "model_id": "claude-sonnet-5",
+      "family": "claude-sonnet-5",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.023549"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.0039564",
+          "spend_usd": "0.019782",
+          "all_in_cost_per_pass_usd": "0.0039564",
+          "median_latency_ms": "1146"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.0711572",
+          "spend_usd": "0.355786",
+          "all_in_cost_per_pass_usd": "0.0711572",
+          "median_latency_ms": "891"
+        },
+        "T3": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.0011184",
+          "spend_usd": "0.005592",
+          "all_in_cost_per_pass_usd": "0.0011184",
+          "median_latency_ms": "785"
+        }
+      }
+    },
+    {
+      "model_id": "gpt-5.1",
+      "family": "gpt-5.1",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.009240"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.00175875",
+          "spend_usd": "0.00879375",
+          "all_in_cost_per_pass_usd": "0.00175875",
+          "median_latency_ms": "2511"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.0269475",
+          "spend_usd": "0.1347375",
+          "all_in_cost_per_pass_usd": "0.0269475",
+          "median_latency_ms": "2501"
+        },
+        "T3": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.00138325",
+          "spend_usd": "0.00691625",
+          "all_in_cost_per_pass_usd": "0.00138325",
+          "median_latency_ms": "1756"
+        }
+      }
+    },
+    {
+      "model_id": "gemini-3.1-pro-preview",
+      "family": "gemini-3.1-pro-preview",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.028426"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.0177448",
+          "spend_usd": "0.088724",
+          "all_in_cost_per_pass_usd": "0.0177448",
+          "median_latency_ms": "5922"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.058926",
+          "spend_usd": "0.29463",
+          "all_in_cost_per_pass_usd": "0.058926",
+          "median_latency_ms": "7169"
+        },
+        "T3": {
+          "instances": 3,
+          "passing_instances": 3,
+          "attempts": 3,
+          "class_cost_usd": "0.009379333333333333333333333333333333333333",
+          "spend_usd": "0.028138",
+          "all_in_cost_per_pass_usd": "0.009379333333333333333333333333333333333333",
+          "median_latency_ms": "5992"
+        }
+      }
+    },
+    {
+      "model_id": "grok-4.6",
+      "family": "grok-4.6",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.016296"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.004032",
+          "spend_usd": "0.02016",
+          "all_in_cost_per_pass_usd": "0.004032",
+          "median_latency_ms": "2345"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.0456052",
+          "spend_usd": "0.228026",
+          "all_in_cost_per_pass_usd": "0.0456052",
+          "median_latency_ms": "5209"
+        },
+        "T3": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.002994",
+          "spend_usd": "0.01497",
+          "all_in_cost_per_pass_usd": "0.002994",
+          "median_latency_ms": "3278"
+        }
+      }
+    },
+    {
+      "model_id": "claude-haiku-4-5",
+      "family": "claude-haiku-4-5-20251001",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.007721"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.001417",
+          "spend_usd": "0.007085",
+          "all_in_cost_per_pass_usd": "0.001417",
+          "median_latency_ms": "851"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.0230776",
+          "spend_usd": "0.115388",
+          "all_in_cost_per_pass_usd": "0.0230776",
+          "median_latency_ms": "858"
+        },
+        "T3": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.000447",
+          "spend_usd": "0.002235",
+          "all_in_cost_per_pass_usd": "0.000447",
+          "median_latency_ms": "730"
+        }
+      }
+    },
+    {
+      "model_id": "gpt-5.4-mini",
+      "family": "gpt-5.4-mini",
+      "print": {
+        "status": "measured",
+        "cost_usd": "0.005358"
+      },
+      "classes": {
+        "T1": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.00084555",
+          "spend_usd": "0.00422775",
+          "all_in_cost_per_pass_usd": "0.00084555",
+          "median_latency_ms": "1188"
+        },
+        "T2": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.0161013",
+          "spend_usd": "0.0805065",
+          "all_in_cost_per_pass_usd": "0.0161013",
+          "median_latency_ms": "768"
+        },
+        "T3": {
+          "instances": 5,
+          "passing_instances": 5,
+          "attempts": 5,
+          "class_cost_usd": "0.00052545",
+          "spend_usd": "0.00262725",
+          "all_in_cost_per_pass_usd": "0.00052545",
+          "median_latency_ms": "833"
+        }
+      }
+    }
+  ]
+}

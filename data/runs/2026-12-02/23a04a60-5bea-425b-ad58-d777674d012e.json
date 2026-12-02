@@ -1,0 +1,21 @@
+{
+  "run_id": "23a04a60-5bea-425b-ad58-d777674d012e",
+  "model_id": "gemini-3.1-pro-preview",
+  "task_class": "T1",
+  "instance_id": "T1-00",
+  "seed": 438322594,
+  "attempt": 1,
+  "usage": {
+    "input": 1874,
+    "output": 85,
+    "cached_input": 0,
+    "reasoning": 1080
+  },
+  "latency_ms": 5841,
+  "gate_passed": true,
+  "raw_response_ref": "23a04a60-5bea-425b-ad58-d777674d012e.raw.json",
+  "deviations": [
+    "completion truncated by mandatory reasoning (finishReason MAX_TOKENS, 490 reasoning tokens against a 512-token task budget) — retried with reasoning accommodated above the task budget, capped at 3x (2048 tokens total)"
+  ],
+  "service_tier": "standard"
+}
