@@ -327,7 +327,8 @@ Each 402 now also offers plain USDC, listed first:
 - **Where:** Base mainnet (`eip155:8453`, USDC `0x8335…2913`, signing domain "USD Coin" / "2") on the
   `mainnet` profile; Base Sepolia on `testnet`. Arc is not offered yet (its USDC supports the same
   EIP-3009 payments, domain "USDC" / "2", but Coinbase's facilitator does not cover Arc).
-- **Price:** at least $0.003 a call; Circle's Gateway route keeps each tool's own price.
+- **Price:** at least $0.002 a call; Circle's Gateway route keeps each tool's own price. Coinbase's
+  worst-case fee ($0.001 after 1,000 settlements a month) is exactly half, which the guard allows.
 - **Who settles:** the `STANDARD_ROUTE_SETTLER` var. `cdp` (default in `wrangler.jsonc`) is
   Coinbase's x402 facilitator, with the Worker secrets `CDP_API_KEY_ID` and `CDP_API_KEY_SECRET`
   (an Ed25519 key, signed with WebCrypto, no SDK). x402scan only counts payments a known facilitator
@@ -340,9 +341,11 @@ Each 402 now also offers plain USDC, listed first:
   successful USDC transfer from the payer to the treasury. An unconfirmed settlement is not served,
   and the owner is emailed.
 - **Cost guard** (`src/workers/route-guard.ts`): if settling one payment would cost more than half
-  the route's $0.003 (Coinbase's fee, or gas in `self` mode), the option is left out of the 402 and
+  the route's $0.002 (Coinbase's fee, or gas in `self` mode), the option is left out of the 402 and
   the owner is emailed, at most once a day. In `self` mode the gas key's balance is also checked,
-  with an email below $0.50. Every payment's gas and fee go to `settlement_costs`.
+  with an email below $0.50. Every payment's gas and fee go to `settlement_costs`. In `cdp` mode the
+  guard also asks Coinbase's `/supported` (read-only, authenticated) every 10 minutes: credentials it
+  refuses, or Base missing from its list, take the option out of the 402 and email the owner.
 
 Two new tables in `touchstone-settlements`, created by hand before the first deploy, as `calls_daily` was:
 

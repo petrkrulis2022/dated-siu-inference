@@ -12,7 +12,7 @@ const TREASURY = "0xB514882859f43DbF3df664C899D707f649E0CF4A";
 const BUYER = "0xbEee12b73446388f849CD21BBE17871121341d00";
 const NOW = new Date("2026-12-02T12:00:00Z");
 const T = Math.floor(NOW.getTime() / 1000);
-const requirements = exactRequirementsFor(BASE_MAINNET_USDC, "$0.001", TREASURY); // 3000 units, 300 s
+const requirements = exactRequirementsFor(BASE_MAINNET_USDC, "$0.001", TREASURY); // 2000 units, 300 s
 
 function payment(over: Record<string, unknown> = {}): PaymentPayload {
   return {
@@ -23,7 +23,7 @@ function payment(over: Record<string, unknown> = {}): PaymentPayload {
       authorization: {
         from: BUYER,
         to: TREASURY,
-        value: "3000",
+        value: "2000",
         validAfter: String(T - 600),
         validBefore: String(T + 300),
         nonce: `0x${"11".repeat(32)}`,
@@ -34,14 +34,14 @@ function payment(over: Record<string, unknown> = {}): PaymentPayload {
 }
 
 describe("checkAuthorizationTerms", () => {
-  it("accepts the server's own terms, with the $0.003 minimum applied", () => {
-    expect(requirements.amount).toBe("3000");
+  it("accepts the server's own terms, with the $0.002 minimum applied", () => {
+    expect(requirements.amount).toBe("2000");
     expect(checkAuthorizationTerms(payment(), requirements, NOW)).toBeUndefined();
   });
 
   it.each([
     [{ to: BUYER }, "payee is not the treasury"],
-    [{ value: "2999" }, "authorized value is below the price"],
+    [{ value: "1999" }, "authorized value is below the price"],
     [{ validAfter: String(T + 3600) }, "authorization is not valid yet"],
     [{ validBefore: String(T) }, "authorization has expired"],
     [{ validBefore: String(T + 7 * 24 * 3600) }, "authorization outlives the 402's timeout"],
@@ -117,7 +117,7 @@ describe("guardedSettler", () => {
       asset: requirements.asset,
       from: BUYER,
       to: requirements.payTo,
-      minValue: 3000n,
+      minValue: 2000n,
     });
   });
 

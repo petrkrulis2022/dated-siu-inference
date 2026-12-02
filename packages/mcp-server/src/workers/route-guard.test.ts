@@ -49,9 +49,8 @@ describe("the cost arithmetic", () => {
   it("converts wei to dollars exactly and compares against half the price", () => {
     // 80,000 gas at 0.006 gwei = 480,000,000,000 wei; at $1,662.965 that is $0.0007982232
     expect(weiToUsd(480_000_000_000n, "1662.965")).toBe("0.0007982232");
-    expect(affordable("0.0015", "0.003")).toBe(true);
-    expect(affordable("0.0015000001", "0.003")).toBe(false);
-    expect(affordable("0.001", "0.003")).toBe(true); // the facilitator's paid tier: 33%
+    expect(affordable("0.001", "0.002")).toBe(true); // the facilitator's paid tier: exactly 50%, allowed
+    expect(affordable("0.0010000001", "0.002")).toBe(false);
   });
 
   it("months start at UTC midnight on the 1st", () => {
@@ -60,12 +59,12 @@ describe("the cost arithmetic", () => {
 });
 
 describe("createRouteGuard", () => {
-  it("facilitator mode keeps the route on at $0.003, free tier or paid", async () => {
+  it("facilitator mode keeps the route on at $0.002, free tier or paid", async () => {
     for (const n of [0, 5000]) {
       const { sink, sent } = alerts();
       const g = createRouteGuard({
         settler: "cdp",
-        priceUsd: "0.003",
+        priceUsd: "0.002",
         db: fakeDb({ facilitatorCount: n }),
         rpcUrl: "x",
         alerts: sink,
@@ -74,6 +73,54 @@ describe("createRouteGuard", () => {
       expect(await g.offered()).toBe(true);
       expect(sent).toEqual([]);
     }
+  });
+
+  it("facilitator mode withdraws the route when Coinbase refuses our credentials or lacks the network", async () => {
+    const refused = alerts();
+    const g1 = createRouteGuard({
+      settler: "cdp",
+      network: "eip155:8453",
+      priceUsd: "0.002",
+      rpcUrl: "x",
+      alerts: refused.sink,
+      credentials: async () => ({ ok: false, status: 401, reason: "Coinbase refused our credentials (401)" }),
+    });
+    expect(await g1.offered()).toBe(false);
+    expect(refused.sent).toEqual(["cdp-credentials: Touchstone: Coinbase refused the facilitator credentials"]);
+
+    const missing = alerts();
+    const g2 = createRouteGuard({
+      settler: "cdp",
+      network: "eip155:8453",
+      priceUsd: "0.002",
+      rpcUrl: "x",
+      alerts: missing.sink,
+      credentials: async () => ({ ok: true, exactOn: ["eip155:84532"] }),
+    });
+    expect(await g2.offered()).toBe(false);
+
+    const unreachable = createRouteGuard({
+      settler: "cdp",
+      network: "eip155:8453",
+      priceUsd: "0.002",
+      rpcUrl: "x",
+      alerts: alerts().sink,
+      credentials: async () => {
+        throw new Error("network");
+      },
+    });
+    expect(await unreachable.offered()).toBe(true);
+
+    const fine = createRouteGuard({
+      settler: "cdp",
+      network: "eip155:8453",
+      priceUsd: "0.002",
+      rpcUrl: "x",
+      alerts: alerts().sink,
+      credentials: async () => ({ ok: true, exactOn: ["eip155:8453"] }),
+    });
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    expect(await fine.offered()).toBe(true);
   });
 
   it("facilitator mode withdraws a route priced below twice the fee, and alerts", async () => {
@@ -96,7 +143,7 @@ describe("createRouteGuard", () => {
     const gasPrice = vi.fn(async () => 100_000_000n); // 0.1 gwei × 80,000 gas × $1,663 ≈ $0.0133
     const g = createRouteGuard({
       settler: "self",
-      priceUsd: "0.003",
+      priceUsd: "0.002",
       rpcUrl: "x",
       alerts: sink,
       ethUsd: async () => "1663",
@@ -115,15 +162,15 @@ describe("createRouteGuard", () => {
 
   it("self mode uses the measured gas once payments exist", async () => {
     const { sink } = alerts();
-    // 0.02 gwei: with the 80,000 assumption ≈ $0.00266 (withdrawn); measured 40,000 ≈ $0.00133 (kept)
+    // 0.01 gwei: with the 80,000 assumption ≈ $0.00133 (withdrawn); measured 40,000 ≈ $0.00067 (kept)
     const g = createRouteGuard({
       settler: "self",
-      priceUsd: "0.003",
+      priceUsd: "0.002",
       db: fakeDb({ gas: ["40000", "39000", "41000"] }),
       rpcUrl: "x",
       alerts: sink,
       ethUsd: async () => "1663",
-      gasPriceWei: async () => 20_000_000n,
+      gasPriceWei: async () => 10_000_000n,
     });
     expect(await g.offered()).toBe(true);
   });
@@ -132,7 +179,7 @@ describe("createRouteGuard", () => {
     const low = alerts();
     const g = createRouteGuard({
       settler: "self",
-      priceUsd: "0.003",
+      priceUsd: "0.002",
       rpcUrl: "x",
       gasKeyAddress: "0xDD4C2b4f0B5385E73Ca5F6D2cf77a4d57159661a",
       alerts: low.sink,
@@ -145,7 +192,7 @@ describe("createRouteGuard", () => {
 
     const blind = createRouteGuard({
       settler: "self",
-      priceUsd: "0.003",
+      priceUsd: "0.002",
       rpcUrl: "x",
       alerts: alerts().sink,
       ethUsd: async () => undefined,

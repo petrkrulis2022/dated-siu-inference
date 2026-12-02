@@ -184,3 +184,41 @@ export function createCdpSettler(creds: CdpCredentials, options: CdpSettlerOptio
     },
   };
 }
+
+export type SupportedCheck =
+  | { ok: true; exactOn: string[] }
+  | { ok: false; reason: string; status?: number };
+
+/**
+ * One authenticated, read-only call: GET /supported. Free, moves nothing, and answers two questions
+ * before a 402 offers the route: does Coinbase accept our credentials, and on which networks does it
+ * settle the exact scheme. The secret is only used to sign; nothing here logs it.
+ */
+export async function cdpSupported(
+  creds: CdpCredentials,
+  options: CdpSettlerOptions = {},
+): Promise<SupportedCheck> {
+  const base = new URL(options.baseUrl ?? CDP_FACILITATOR_URL);
+  const path = `${base.pathname.replace(/\/$/, "")}/supported`;
+  const doFetch: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
+  const jwt = await cdpJwt(creds, { method: "GET", host: base.host, path }, (options.now ?? (() => new Date()))());
+  const response = await doFetch(`${base.origin}${path}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  if (!response.ok) {
+    return {
+      ok: false,
+      status: response.status,
+      reason:
+        response.status === 401 || response.status === 403
+          ? `Coinbase refused our credentials (${response.status})`
+          : `Coinbase's /supported answered ${response.status}`,
+    };
+  }
+  const body = (await response.json().catch(() => ({}))) as { kinds?: { scheme?: unknown; network?: unknown }[] };
+  const exactOn = (body.kinds ?? [])
+    .filter((k) => k.scheme === "exact" && typeof k.network === "string")
+    .map((k) => k.network as string);
+  return { ok: true, exactOn };
+}

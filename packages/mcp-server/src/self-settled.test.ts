@@ -291,7 +291,7 @@ describe("the standard route beside Circle's on the same network", () => {
       "eip155:2368 PYUSD",
     ]);
     const standard = decode(headers["PAYMENT-REQUIRED"] as string).accepts[0];
-    expect(standard).toMatchObject({ scheme: "exact", amount: "3000", maxTimeoutSeconds: 300 });
+    expect(standard).toMatchObject({ scheme: "exact", amount: "2000", maxTimeoutSeconds: 300 });
   });
 
   it("leaves an offer out when the cost guard says so, and keeps it when the guard itself fails", async () => {
@@ -351,7 +351,7 @@ describe("the standard route beside Circle's on the same network", () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect((req as unknown as { payment: unknown }).payment).toMatchObject({
       route: "facilitator",
-      amount: "3000",
+      amount: "2000",
       gasUsed: "61000",
       effectiveGasPriceWei: "6000000",
     });

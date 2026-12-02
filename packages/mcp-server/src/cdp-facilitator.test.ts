@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CDP_FACILITATOR_URL, cdpJwt, createCdpSettler } from "./cdp-facilitator.js";
+import { CDP_FACILITATOR_URL, cdpJwt, cdpSupported, createCdpSettler } from "./cdp-facilitator.js";
 import { BASE_MAINNET_USDC, exactRequirementsFor, type PaymentPayload } from "./self-settled.js";
 
 const TREASURY = "0xB514882859f43DbF3df664C899D707f649E0CF4A";
@@ -124,5 +124,39 @@ describe("createCdpSettler", () => {
       settle: { status: 400, body: { success: false, errorReason: "kyt_risk_detected" } },
     });
     expect(await settler.verifyAndSettle(payload, requirements)).toEqual({ ok: false, reason: "kyt_risk_detected" });
+  });
+});
+
+describe("cdpSupported", () => {
+  it("one signed GET: reports the networks Coinbase settles the exact scheme on", async () => {
+    const { secret } = await cdpStyleKey();
+    const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
+      new Response(
+        JSON.stringify({
+          kinds: [
+            { x402Version: 2, scheme: "exact", network: "eip155:8453" },
+            { x402Version: 2, scheme: "upto", network: "eip155:137" },
+            { x402Version: 2, scheme: "exact", network: "eip155:84532" },
+          ],
+        }),
+      ),
+    );
+    const r = await cdpSupported({ apiKeyId: "id", apiKeySecret: secret }, { fetch });
+    expect(r).toEqual({ ok: true, exactOn: ["eip155:8453", "eip155:84532"] });
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${CDP_FACILITATOR_URL}/supported`);
+    expect(init.method).toBe("GET");
+    const jwt = (init.headers as Record<string, string>).Authorization.slice(7);
+    expect(part(jwt, 1).uris).toEqual(["GET api.cdp.coinbase.com/platform/v2/x402/supported"]);
+  });
+
+  it("says plainly when the credentials are refused", async () => {
+    const { secret } = await cdpStyleKey();
+    const fetch = vi.fn(async () => new Response("{}", { status: 401 }));
+    expect(await cdpSupported({ apiKeyId: "id", apiKeySecret: secret }, { fetch })).toEqual({
+      ok: false,
+      status: 401,
+      reason: "Coinbase refused our credentials (401)",
+    });
   });
 });

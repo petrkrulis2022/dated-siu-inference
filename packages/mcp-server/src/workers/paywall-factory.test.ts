@@ -149,7 +149,7 @@ describe("the standard x402 route", () => {
       network: "eip155:8453",
       asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
       eip712: { name: "USD Coin", version: "2" },
-      minimumPriceUsd: "0.003",
+      minimumPriceUsd: "0.002",
       listFirst: true,
     });
     expect(makeStandard).toHaveBeenCalledWith(expect.objectContaining({ network: "eip155:8453" }), "cdp");
