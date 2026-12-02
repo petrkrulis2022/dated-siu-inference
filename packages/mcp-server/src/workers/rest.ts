@@ -9,6 +9,7 @@ import { runTool, type ToolDeps, type ToolName } from "../tools/run.js";
 import { createNodeShim } from "./node-shim.js";
 import { buildOpenApi } from "./openapi.js";
 import { channelFrom } from "./channel.js";
+import { withBazaar } from "./bazaar.js";
 import { paymentFrom, type PaymentInfo } from "./record-call.js";
 import { siuPricedFrom } from "../siu-price-402.js";
 
@@ -205,9 +206,18 @@ async function serve<E extends object>(
         c.req.header("user-agent"),
       );
     }
+    // The Bazaar discovery block (./bazaar.ts), so Coinbase's Bazaar and agentic.market can list the route.
+    const headers: Record<string, string> = { ...(challenge?.headers as Record<string, string> | undefined) };
+    if (status === 402) {
+      for (const name of Object.keys(headers)) {
+        if (name.toLowerCase() === "payment-required") {
+          headers[name] = withBazaar(String(headers[name]), tool, c.req.method);
+        }
+      }
+    }
     return new Response(challenge?.body ?? "", {
       status,
-      headers: { ...challenge?.headers, "x-touchstone-network-profile": profile },
+      headers: { ...headers, "x-touchstone-network-profile": profile },
     });
   }
 

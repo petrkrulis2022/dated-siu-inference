@@ -264,6 +264,23 @@ const verifyReceiptBody: Schema = object(
 );
 
 /**
+ * The same input and output definitions, for the Bazaar discovery block each REST 402 carries
+ * (./bazaar.ts), so the 402, the OpenAPI document and the tools' own validation cannot drift.
+ */
+export function routeShapes(tool: ToolName): { query: Schema[]; body: Schema; output: Schema } | undefined {
+  switch (tool) {
+    case "get_quote":
+      return { query: quoteParams(), body: quoteBody, output: OUTPUT_SCHEMAS.get_quote };
+    case "convert":
+      return { query: convertParams(), body: convertBody, output: OUTPUT_SCHEMAS.convert };
+    case "cost_per_correct_answer":
+      return { query: costPerCorrectParams(), body: costPerCorrectBody, output: OUTPUT_SCHEMAS.cost_per_correct_answer };
+    default:
+      return undefined;
+  }
+}
+
+/**
  * The OpenAPI 3.1 description of the REST routes (./rest.ts), for the x402 marketplaces that list
  * a paid HTTP route by reading its schema. Hand-written from the same tool shapes rather than
  * generated, so it adds no dependency; ./openapi.test.ts fails if the two drift. Built per profile:
