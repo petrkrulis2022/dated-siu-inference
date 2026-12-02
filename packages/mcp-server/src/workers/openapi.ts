@@ -1,6 +1,6 @@
 import { DATED_SIU_PHRASE } from "@touchstone/print";
 import { TOOL_PRICES } from "../paywall.js";
-import { PROFILES, type NetworkProfile } from "../networks.js";
+import { PROFILES, type NetworkProfile, ownLaneNetworks } from "../networks.js";
 import { TASK_CLASSES } from "../tools/get-quote.js";
 import { SUPPORTED_VERIFY_RECEIPT_CHAINS } from "../tools/verify-receipt.js";
 import { DEFAULT_WINDOW_DAYS, WINDOW_DAYS_ALLOWED } from "../tools/cost-per-correct-answer.js";
@@ -150,7 +150,7 @@ function paidResponses(tool: ToolName): Record<string, unknown> {
 }
 
 function paidDescription(tool: ToolName, summary: string, profile: NetworkProfile): string {
-  const floors = PROFILES[profile].selfSettled.map(
+  const floors = ownLaneNetworks(PROFILES[profile]).map(
     (n) => `${n.name} (${n.network}) charges at least $${n.minimumPriceUsd}`,
   );
   const floorText =
@@ -276,7 +276,9 @@ export function buildOpenApi(options: {
 }): OpenApiDocument {
   const { profile, origin } = options;
   const config = PROFILES[profile];
-  const networks = [...config.circle.networks, ...config.selfSettled.map((n) => n.network)];
+  const networks = [
+    ...new Set([...config.circle.networks, ...ownLaneNetworks(config).map((n) => n.network)]),
+  ];
   const offered = (tool: ToolName) => !Object.hasOwn(config.unavailableTools, tool);
 
   const paths: Record<string, unknown> = {

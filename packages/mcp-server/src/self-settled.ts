@@ -6,8 +6,10 @@ import type { NextFunction, Request, Response } from "express";
 import type { ToolMiddleware } from "./paywall.js";
 
 /**
- * x402 "exact" payments this server verifies and settles ITSELF — for networks Circle's Gateway
- * does not cover (mainnet-switch brief §2A/§7: Kite). x402 is chain-agnostic; a third-party
+ * x402 "exact" payments settled outside Circle's Gateway: Kite (this server settles them itself,
+ * mainnet-switch brief §2A/§7), and since 2026-12-02 the standard route on Base, plain USDC for
+ * wallets with no Gateway deposit, settled by Coinbase's facilitator or this server's gas key behind
+ * the same `SelfSettler` interface (../cdp-facilitator.ts, ./payment-guards.ts). For Kite: x402 is chain-agnostic; a third-party
  * facilitator is a convenience, not a requirement of the protocol, so for these networks the
  * server plays the facilitator role directly: it checks the buyer's EIP-3009
  * `transferWithAuthorization` signature against terms the SERVER built (never the client's), then
@@ -42,6 +44,15 @@ export interface SelfSettledNetwork {
    * networks have no such floor — Gateway settles many payments in one transaction.
    */
   minimumPriceUsd: string;
+  /** The chain's gas token, for the self-settling wallet client. Absent means KITE (Kite's networks). */
+  nativeCurrency?: { name: string; symbol: string; decimals: number };
+  /**
+   * List this network's offer BEFORE Circle's in the 402. The standard route needs it: a plain x402
+   * wallet takes the first offer on a network it can pay on, and Base carries both Circle's batched
+   * offer and the standard one (AgentCash did exactly that, 2026-12-02). Circle's own client looks
+   * for its offer by name, so it is unaffected (@circle-fin/x402-batching client, `batchingOption`).
+   */
+  listFirst?: boolean;
 }
 
 /**
@@ -94,6 +105,45 @@ export const KITE_MAINNET: SelfSettledNetwork = {
   minimumPriceUsd: KITE_MINIMUM_PRICE_USD,
 };
 
+/**
+ * The standard x402 route on Base mainnet (owner's decision, 2026-12-02): plain USDC, paid with an
+ * EIP-3009 authorization any x402 wallet can sign, for buyers with no Circle Gateway deposit. Until
+ * then the 402 offered only Circle's batched route, which standard wallets cannot pay: AgentCash's
+ * real payment was refused with invalid_signature on 2026-12-02, nothing spent. USDC address from
+ * Circle's published list; its EIP-712 domain ("USD Coin", "2") read from the contract on chain the
+ * same day. $0.003 minimum (owner's decision): each payment is its own transaction, unlike Circle's
+ * batched route, which keeps the tool's own $0.001.
+ */
+export const BASE_MAINNET_USDC: SelfSettledNetwork = {
+  network: "eip155:8453",
+  chainId: 8453,
+  name: "Base, plain USDC (standard x402, no Gateway deposit)",
+  rpcUrl: "https://mainnet.base.org",
+  asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  decimals: 6,
+  eip712: { name: "USD Coin", version: "2" },
+  minimumPriceUsd: "0.003",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  listFirst: true,
+};
+
+/** The same route on Base Sepolia, for the testnet profile. Domain ("USDC", "2") read on chain 2026-12-02. */
+export const BASE_SEPOLIA_USDC: SelfSettledNetwork = {
+  network: "eip155:84532",
+  chainId: 84532,
+  name: "Base Sepolia, plain USDC (standard x402, no Gateway deposit)",
+  rpcUrl: "https://sepolia.base.org",
+  asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  decimals: 6,
+  eip712: { name: "USDC", version: "2" },
+  minimumPriceUsd: "0.003",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  listFirst: true,
+};
+
+/** The `extra.name` Circle's batched offers carry: a payment naming it belongs to Circle's middleware. */
+export const GATEWAY_BATCHED_NAME = "GatewayWalletBatched";
+
 /** How long a buyer's signed authorization may sit before it expires — the standard x402 window. */
 const MAX_TIMEOUT_SECONDS = 300;
 
@@ -143,7 +193,20 @@ export type PaymentPayload = Parameters<Facilitator["verify"]>[0];
 type Requirements = Parameters<Facilitator["verify"]>[1];
 
 export type SettleOutcome =
-  { ok: true; payer: string; transaction: string; network: string } | { ok: false; reason: string };
+  | {
+      ok: true;
+      payer: string;
+      transaction: string;
+      network: string;
+      /** Who submitted the transaction: a facilitator (Coinbase) or this server's own gas key. */
+      settledBy?: "facilitator" | "self";
+      /** Broadcast but not yet confirmed: the on-chain confirmation decides (./payment-guards.ts). */
+      unconfirmed?: boolean;
+      /** Gas the settlement transaction used and its effective price, from its receipt. */
+      gasUsed?: string;
+      effectiveGasPriceWei?: string;
+    }
+  | { ok: false; reason: string };
 
 /** Verifies and settles one payment on one self-settled network. */
 export interface SelfSettler {
@@ -163,7 +226,7 @@ export function createSelfSettler(net: SelfSettledNetwork, settlerPrivateKey: st
   const chain = defineChain({
     id: net.chainId,
     name: net.name,
-    nativeCurrency: { name: "KITE", symbol: "KITE", decimals: 18 },
+    nativeCurrency: net.nativeCurrency ?? { name: "KITE", symbol: "KITE", decimals: 18 },
     rpcUrls: { default: { http: [net.rpcUrl] } },
   });
   const client = createWalletClient({ account, chain, transport: http(net.rpcUrl) }).extend(
@@ -202,6 +265,7 @@ export function createSelfSettler(net: SelfSettledNetwork, settlerPrivateKey: st
         payer: settled.payer ?? verified.payer ?? "",
         transaction: settled.transaction,
         network: settled.network,
+        settledBy: "self",
       };
     },
   };
@@ -230,6 +294,12 @@ export interface SelfSettledOptions {
   payTo: string;
   /** One settler per network, keyed by CAIP-2. */
   settlers: Record<string, SelfSettler>;
+  /**
+   * Whether to offer a network in this 402 (the standard route's cost guard, ./workers/route-guard.ts).
+   * Absent means always. A payment already signed for a network is still settled: the guard decides
+   * what is offered, never whether a buyer who paid is served.
+   */
+  offered?: (network: string) => Promise<boolean>;
 }
 
 /**
@@ -256,12 +326,25 @@ export function withSelfSettledNetworks(
     const header = req.headers["payment-signature"];
 
     if (typeof header !== "string" || header === "") {
-      // Unpaid: let Circle build its 402, then append our options to the very header it sets.
+      // Unpaid: let Circle build its 402, then add our options to the very header it sets — the
+      // standard route's before Circle's, Kite's after.
+      const shown = await Promise.all(
+        opts.networks.map(async (n) => {
+          if (!opts.offered) return true;
+          try {
+            return await opts.offered(n.network);
+          } catch {
+            return true;
+          }
+        }),
+      );
+      const first = ours.filter((_, i) => shown[i] && opts.networks[i]?.listFirst);
+      const last = ours.filter((_, i) => shown[i] && !opts.networks[i]?.listFirst);
       const setHeader = res.setHeader.bind(res);
       res.setHeader = ((name: string, value: string | number | readonly string[]) => {
         if (name.toLowerCase() === "payment-required") {
           const required = decode(String(value)) as { accepts?: unknown[] };
-          value = encode({ ...required, accepts: [...(required.accepts ?? []), ...ours] });
+          value = encode({ ...required, accepts: [...first, ...(required.accepts ?? []), ...last] });
         }
         return setHeader(name, value);
       }) as typeof res.setHeader;
@@ -274,9 +357,15 @@ export function withSelfSettledNetworks(
     } catch {
       return inner(req, res, next); // not ours to judge — Circle's middleware rejects malformed headers itself
     }
-    const accepted = (payload as { accepted?: { network?: string } }).accepted;
-    const net = opts.networks.find((n) => n.network === accepted?.network);
-    if (!net) return inner(req, res, next); // a Circle network: untouched
+    const accepted = (payload as { accepted?: { network?: string; extra?: { name?: unknown } } })
+      .accepted;
+    // Ours only when the network is ours AND the buyer did not take Circle's batched offer: on Base
+    // both routes share the network, so the network alone no longer says whose payment it is.
+    const net =
+      accepted?.extra?.name === GATEWAY_BATCHED_NAME
+        ? undefined
+        : opts.networks.find((n) => n.network === accepted?.network);
+    if (!net) return inner(req, res, next); // Circle's: untouched
 
     const requirements = ours[opts.networks.indexOf(net)] as ExactRequirements;
     if (!sameTerms(accepted, requirements)) {
@@ -302,6 +391,9 @@ export function withSelfSettledNetworks(
       amount: requirements.amount,
       network: outcome.network,
       transaction: outcome.transaction,
+      route: outcome.settledBy === "facilitator" ? "facilitator" : "self-settled",
+      ...(outcome.gasUsed ? { gasUsed: outcome.gasUsed } : {}),
+      ...(outcome.effectiveGasPriceWei ? { effectiveGasPriceWei: outcome.effectiveGasPriceWei } : {}),
     };
     res.setHeader(
       "PAYMENT-RESPONSE",

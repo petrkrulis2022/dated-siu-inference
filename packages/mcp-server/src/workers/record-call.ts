@@ -1,6 +1,7 @@
 import { logToolCall } from "./analytics.js";
 import { countCall, utcDay } from "./calls-daily.js";
-import { logSettlement, routeFor } from "./settlement-log.js";
+import { logSettlement, routeFor, type SettlementRoute } from "./settlement-log.js";
+import { logSettlementCost } from "./route-guard.js";
 import type { WorkerEnv } from "./worker-env.js";
 
 /** What a cleared payment leaves on the request: set by Circle's middleware, or by ../self-settled.ts. */
@@ -9,6 +10,10 @@ export interface PaymentInfo {
   amount?: string;
   network?: string;
   transaction?: string;
+  /** Set by ../self-settled.ts for a payment it settled: by a facilitator or this server's own key. */
+  route?: SettlementRoute;
+  gasUsed?: string;
+  effectiveGasPriceWei?: string;
 }
 
 /** The payment a paywall attached to the (shimmed) request, if any. */
@@ -53,7 +58,7 @@ export function recordCall(
         {
           tool,
           network: payment.network,
-          route: routeFor(payment.network, selfSettledNetworks),
+          route: payment.route ?? routeFor(payment.network, selfSettledNetworks),
           amount: payment.amount ?? "",
           payer: payment.payer ?? "",
           reference: payment.transaction ?? "",
@@ -63,5 +68,21 @@ export function recordCall(
         (err) => console.error("settlement log write failed:", err),
       ),
     );
+    if (payment.route === "facilitator" || payment.route === "self-settled") {
+      // The standard route's (and Kite's) cost per payment: gas and the facilitator fee (./route-guard.ts).
+      ctx.waitUntil(
+        logSettlementCost(
+          env.SETTLEMENTS as never,
+          {
+            reference: payment.transaction ?? "",
+            network: payment.network,
+            settledBy: payment.route === "facilitator" ? "facilitator" : "self",
+            ...(payment.gasUsed ? { gasUsed: payment.gasUsed } : {}),
+            ...(payment.effectiveGasPriceWei ? { effectiveGasPriceWei: payment.effectiveGasPriceWei } : {}),
+          },
+          { onError: (err) => console.error("settlement cost write failed:", err) },
+        ),
+      );
+    }
   }
 }

@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { paywallOptionsFor, remembered, siuDecimalsFor } from "./paywall-factory.js";
+import {
+  paywallOptionsFor,
+  remembered,
+  siuDecimalsFor,
+  standardSettlerKind,
+} from "./paywall-factory.js";
 import type { SelfSettler } from "../self-settled.js";
 
 describe("siuDecimalsFor", () => {
@@ -78,7 +83,8 @@ describe("paywallOptionsFor", () => {
     const o = paywallOptionsFor("testnet", env(), makeSettler, (n) => skipped.push(n));
     expect(o.selfSettled).toBeUndefined();
     expect(makeSettler).not.toHaveBeenCalled();
-    expect(skipped).toEqual(["eip155:2368"]);
+    // Kite has no key, and the standard route on Base Sepolia has no settler configured either.
+    expect(skipped).toEqual(["eip155:2368", "eip155:84532"]);
     expect(o.networks).toEqual(["eip155:84532", "eip155:5042002"]); // Circle's networks unaffected
   });
 
@@ -100,5 +106,66 @@ describe("paywallOptionsFor", () => {
       paywallOptionsFor("mainnet", env({ CIRCLE_LIVE_API_KEY: "sk_test_abc" }), () => fakeSettler)
         .headers,
     ).toEqual({ Authorization: "Bearer sk_test_abc" });
+  });
+});
+
+describe("the standard x402 route", () => {
+  it("runs only with a named settler whose credentials are present; anything else is off", () => {
+    expect(standardSettlerKind(env())).toBeUndefined();
+    expect(standardSettlerKind(env({ STANDARD_ROUTE_SETTLER: "cdp" }))).toBeUndefined();
+    expect(
+      standardSettlerKind(
+        env({ STANDARD_ROUTE_SETTLER: " CDP ", CDP_API_KEY_ID: "id", CDP_API_KEY_SECRET: "s" }),
+      ),
+    ).toBe("cdp");
+    expect(standardSettlerKind(env({ STANDARD_ROUTE_SETTLER: "self" }))).toBeUndefined();
+    expect(
+      standardSettlerKind(env({ STANDARD_ROUTE_SETTLER: "self", BASE_GAS_SETTLER_PRIVATE_KEY: "0xk" })),
+    ).toBe("self");
+    expect(
+      standardSettlerKind(
+        env({ STANDARD_ROUTE_SETTLER: "off", CDP_API_KEY_ID: "id", CDP_API_KEY_SECRET: "s" }),
+      ),
+    ).toBeUndefined();
+    expect(
+      standardSettlerKind(
+        env({ STANDARD_ROUTE_SETTLER: "coinbase", CDP_API_KEY_ID: "id", CDP_API_KEY_SECRET: "s" }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("mainnet offers plain USDC on Base beside Circle's Gateway when the facilitator is configured", () => {
+    const makeStandard = vi.fn(() => fakeSettler);
+    const o = paywallOptionsFor(
+      "mainnet",
+      env({ STANDARD_ROUTE_SETTLER: "cdp", CDP_API_KEY_ID: "id", CDP_API_KEY_SECRET: "s" }),
+      () => fakeSettler,
+      () => undefined,
+      makeStandard,
+    );
+    expect(o.networks).toEqual(["eip155:8453", "eip155:5042"]); // Circle's offers stay
+    const base = o.selfSettled?.networks[0];
+    expect(base).toMatchObject({
+      network: "eip155:8453",
+      asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      eip712: { name: "USD Coin", version: "2" },
+      minimumPriceUsd: "0.003",
+      listFirst: true,
+    });
+    expect(makeStandard).toHaveBeenCalledWith(expect.objectContaining({ network: "eip155:8453" }), "cdp");
+    expect(o.selfSettled?.settlers["eip155:8453"]).toBe(fakeSettler);
+  });
+
+  it("a settler that cannot be built (no settlement database for the nonce check) leaves the route out", () => {
+    const skipped: string[] = [];
+    const o = paywallOptionsFor(
+      "mainnet",
+      env({ STANDARD_ROUTE_SETTLER: "cdp", CDP_API_KEY_ID: "id", CDP_API_KEY_SECRET: "s" }),
+      () => fakeSettler,
+      (n) => skipped.push(n),
+      () => undefined,
+    );
+    expect(o.selfSettled).toBeUndefined();
+    expect(skipped).toEqual(["eip155:8453"]);
   });
 });

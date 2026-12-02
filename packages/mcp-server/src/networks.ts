@@ -1,5 +1,10 @@
 import { MAINNET_PAYMENT_NETWORKS, MAINNET_UNAVAILABLE_TOOLS } from "@touchstone/print";
-import { KITE_TESTNET, type SelfSettledNetwork } from "./self-settled.js";
+import {
+  BASE_MAINNET_USDC,
+  BASE_SEPOLIA_USDC,
+  KITE_TESTNET,
+  type SelfSettledNetwork,
+} from "./self-settled.js";
 
 /**
  * Which networks the paid tools accept payment on — mainnet-switch brief §2A and decision 5.
@@ -31,6 +36,12 @@ export interface ProfileConfig {
   circle: { networks: string[]; facilitatorUrl: string };
   /** Networks this server verifies and settles itself. */
   selfSettled: SelfSettledNetwork[];
+  /**
+   * The standard x402 route (2026-12-02): plain USDC any x402 wallet can pay, with no Circle Gateway
+   * deposit, settled by Coinbase's facilitator or this server's own gas key (STANDARD_ROUTE_SETTLER).
+   * Offered only when that settler is configured; listed before Circle's offers in the 402.
+   */
+  standardRoute: SelfSettledNetwork[];
   /** Tools held back from payment on this profile, with the reason a caller is shown instead. */
   unavailableTools: Record<string, string>;
 }
@@ -52,21 +63,29 @@ export const PROFILES: Record<NetworkProfile, ProfileConfig> = {
     // 2026-11-26 to go live on Base and Arc first. It returns here, with a deploy, once its settler
     // holds KITE and Kite's own paid tests pass; until then no 402 or OpenAPI document names it.
     selfSettled: [],
+    standardRoute: [BASE_MAINNET_USDC],
     unavailableTools: { ...MAINNET_UNAVAILABLE_TOOLS } as Record<string, string>,
   },
   testnet: {
     profile: "testnet",
     circle: { networks: ["eip155:84532", "eip155:5042002"], facilitatorUrl: CIRCLE_TESTNET },
     selfSettled: [KITE_TESTNET],
+    standardRoute: [BASE_SEPOLIA_USDC],
     unavailableTools: {},
   },
   "base-sepolia": {
     profile: "base-sepolia",
     circle: { networks: ["eip155:84532"], facilitatorUrl: CIRCLE_TESTNET },
     selfSettled: [],
+    standardRoute: [],
     unavailableTools: {},
   },
 };
+
+/** Every network a profile settles outside Circle's Gateway: Kite's lane and the standard route. */
+export function ownLaneNetworks(config: ProfileConfig): SelfSettledNetwork[] {
+  return [...config.selfSettled, ...config.standardRoute];
+}
 
 export function parseProfile(raw: unknown): NetworkProfile | undefined {
   if (typeof raw !== "string") return undefined;

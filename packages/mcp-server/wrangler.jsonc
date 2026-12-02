@@ -81,6 +81,13 @@
     "TOUCHSTONE_NETWORK_PROFILE": "testnet",
     "TOUCHSTONE_CHAIN_NAME": "base-sepolia",
     "TOUCHSTONE_ESCROW_ADDRESS": "0x3eC06FFe8d5250d5Edf8Fff26b163aaaD65c8a00",
-    "BASE_SEPOLIA_RPC_URL": "https://sepolia.base.org"
+    "BASE_SEPOLIA_RPC_URL": "https://sepolia.base.org",
+    // Who settles the standard x402 route (plain USDC, no Circle Gateway deposit; 2026-12-02):
+    // "cdp" = Coinbase's facilitator (CDP_API_KEY_ID / CDP_API_KEY_SECRET secrets), "self" = this
+    // Worker's own gas key (BASE_GAS_SETTLER_PRIVATE_KEY secret), "off" = not offered. Coinbase's,
+    // because x402scan counts only payments a known facilitator sent.
+    "STANDARD_ROUTE_SETTLER": "cdp",
+    // Base mainnet RPC for reading each standard-route settlement's receipt before serving its result.
+    "BASE_RPC_URL": "https://mainnet.base.org"
   }
 }
