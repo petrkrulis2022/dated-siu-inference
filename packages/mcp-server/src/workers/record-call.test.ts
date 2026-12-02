@@ -150,3 +150,55 @@ describe("paymentFrom", () => {
     expect(paymentFrom({})).toBeUndefined();
   });
 });
+
+describe("recordCall on the standard route", () => {
+  it("logs the route the payment says it took, not the network's guess, and writes its cost row", async () => {
+    // The ETH price comes from a public price endpoint: stubbed, so the test never touches the network.
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: { amount: "1663" } }))));
+    const settlementRows: unknown[][] = [];
+    const costRows: unknown[][] = [];
+    const SETTLEMENTS = {
+      prepare: (sql: string) => ({
+        bind: (...args: unknown[]) => ({
+          first: async () => ({ n: 3 }),
+          run: async () => {
+            if (sql.startsWith("INSERT INTO settlements")) settlementRows.push(args);
+            if (sql.startsWith("INSERT OR IGNORE INTO settlement_costs")) costRows.push(args);
+            return { success: true };
+          },
+        }),
+      }),
+    };
+    const c = ctx();
+    recordCall(
+      { USAGE: { writeDataPoint: () => undefined }, SETTLEMENTS } as never,
+      c.ctx,
+      "convert",
+      {
+        payer: "0xbEee12b73446388f849CD21BBE17871121341d00",
+        amount: "3000",
+        network: "eip155:8453",
+        transaction: "0xtx",
+        route: "facilitator",
+        gasUsed: "61000",
+        effectiveGasPriceWei: "6000000",
+      },
+      [],
+      "x402scan",
+    );
+    await Promise.all(c.pending);
+    expect(settlementRows[0]?.[3]).toBe("facilitator");
+    expect(costRows).toHaveLength(1);
+    expect(costRows[0]?.slice(0, 6)).toEqual([
+      "0xtx",
+      expect.any(String),
+      "eip155:8453",
+      "facilitator",
+      "61000",
+      "6000000",
+    ]);
+    expect(costRows[0]?.[9]).toBe("0"); // the month's 4th facilitator settlement: free tier
+    expect(costRows[0]?.slice(6, 9)).toEqual(["366000000000", "1663", "0.000608658"]);
+    vi.unstubAllGlobals();
+  });
+});

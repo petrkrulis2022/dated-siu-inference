@@ -1,6 +1,10 @@
 import { createToolPaywall, type PaywallOptions } from "../paywall.js";
 import { PROFILES, type NetworkProfile } from "../networks.js";
 import { createSelfSettler, type SelfSettledNetwork, type SelfSettler } from "../self-settled.js";
+import { createCdpSettler } from "../cdp-facilitator.js";
+import { d1NonceStore, guardedSettler } from "../payment-guards.js";
+import { privateKeyToAccount } from "viem/accounts";
+import { createRouteGuard, emailAlerts, type StandardSettler } from "./route-guard.js";
 import { commodityPrintOfRecord } from "../siu-price-402.js";
 import { USDC_DECIMALS } from "@touchstone/sdk";
 import { githubDataSource } from "./data-source.js";
@@ -15,7 +19,31 @@ export interface PaywallBindings {
   TOUCHSTONE_SELLER_ADDRESS: string;
   KITE_SETTLER_PRIVATE_KEY?: string | undefined;
   CIRCLE_LIVE_API_KEY?: string | undefined;
+  /** Who settles the standard route: "cdp" (Coinbase's facilitator), "self" (our gas key) or "off". Unset = off. */
+  STANDARD_ROUTE_SETTLER?: string | undefined;
+  CDP_API_KEY_ID?: string | undefined;
+  CDP_API_KEY_SECRET?: string | undefined;
+  /** "self" mode's gas key: pays gas only; no role in the attestation contract or the treasury, never holds USDC. */
+  BASE_GAS_SETTLER_PRIVATE_KEY?: string | undefined;
 }
+
+/**
+ * Which settler the standard route uses, if it can run at all: the configured one, and only when
+ * its credentials are present. Anything else (unset, "off", a typo, a missing secret) turns the
+ * route off, so a 402 never offers a route nobody can settle.
+ */
+export function standardSettlerKind(env: PaywallBindings): StandardSettler | undefined {
+  const v = (env.STANDARD_ROUTE_SETTLER ?? "off").trim().toLowerCase();
+  if (v === "cdp") return env.CDP_API_KEY_ID && env.CDP_API_KEY_SECRET ? "cdp" : undefined;
+  if (v === "self") return env.BASE_GAS_SETTLER_PRIVATE_KEY ? "self" : undefined;
+  return undefined;
+}
+
+/** Builds the standard route's settler for one network; undefined leaves that network out of the 402. */
+export type MakeStandardSettler = (
+  network: SelfSettledNetwork,
+  kind: StandardSettler,
+) => SelfSettler | undefined;
 
 /**
  * The paywall options for one profile, from this Worker's bindings. Pure (no network, no I/O) so a
@@ -30,6 +58,7 @@ export function paywallOptionsFor(
   env: PaywallBindings,
   makeSettler: (network: SelfSettledNetwork, key: string) => SelfSettler = createSelfSettler,
   onSkipped: (network: string) => void = () => undefined,
+  makeStandard?: MakeStandardSettler,
 ): PaywallOptions {
   const config = PROFILES[profile];
   const options: PaywallOptions = {
@@ -41,19 +70,30 @@ export function paywallOptionsFor(
       : {}),
   };
 
+  const networks: SelfSettledNetwork[] = [];
+  const settlers: Record<string, SelfSettler> = {};
   if (config.selfSettled.length > 0) {
     const key = env.KITE_SETTLER_PRIVATE_KEY;
     if (!key) {
       for (const n of config.selfSettled) onSkipped(n.network);
     } else {
-      options.selfSettled = {
-        networks: config.selfSettled,
-        settlers: Object.fromEntries(
-          config.selfSettled.map((n) => [n.network, makeSettler(n, key)]),
-        ),
-      };
+      for (const n of config.selfSettled) {
+        networks.push(n);
+        settlers[n.network] = makeSettler(n, key);
+      }
     }
   }
+  const kind = standardSettlerKind(env);
+  for (const n of config.standardRoute) {
+    const settler = kind && makeStandard ? makeStandard(n, kind) : undefined;
+    if (!settler) {
+      onSkipped(n.network);
+      continue;
+    }
+    networks.push(n);
+    settlers[n.network] = settler;
+  }
+  if (networks.length > 0) options.selfSettled = { networks, settlers };
   return options;
 }
 
@@ -67,7 +107,7 @@ type Paywall = ReturnType<typeof createToolPaywall>;
 export function siuDecimalsFor(profile: NetworkProfile): (network: string) => number | undefined {
   const config = PROFILES[profile];
   const decimals = new Map<string, number>(config.circle.networks.map((n) => [n, USDC_DECIMALS]));
-  for (const n of config.selfSettled) decimals.set(n.network, n.decimals);
+  for (const n of [...config.selfSettled, ...config.standardRoute]) decimals.set(n.network, n.decimals);
   return (network) => decimals.get(network);
 }
 
@@ -95,11 +135,67 @@ function buildPaywall(
   env: WorkerEnv,
   argumentsAreValid?: (tool: string, args: unknown) => boolean,
 ): Paywall {
-  const options = paywallOptionsFor(profile, env, createSelfSettler, (network) =>
-    console.warn(
-      `[paywall] ${profile}: not offering ${network}, no KITE_SETTLER_PRIVATE_KEY configured`,
-    ),
+  const alerts = emailAlerts({
+    REPORT_EMAIL: env.REPORT_EMAIL as never,
+    REPORT_TO: env.REPORT_TO,
+    kv: env.PRINTS_CACHE,
+  });
+  const rpcFor = (n: SelfSettledNetwork) =>
+    n.network === "eip155:8453" && env.BASE_RPC_URL ? env.BASE_RPC_URL : n.rpcUrl;
+  const makeStandard: MakeStandardSettler = (n, kind) => {
+    // No settlement database means no nonce check: the route is not offered (fail closed).
+    if (!env.SETTLEMENTS) return undefined;
+    const inner =
+      kind === "cdp"
+        ? createCdpSettler({
+            apiKeyId: env.CDP_API_KEY_ID as string,
+            apiKeySecret: env.CDP_API_KEY_SECRET as string,
+          })
+        : createSelfSettler(n, env.BASE_GAS_SETTLER_PRIVATE_KEY as string);
+    return guardedSettler(inner, {
+      rpcUrl: rpcFor(n),
+      nonces: d1NonceStore(env.SETTLEMENTS as never),
+      onUnconfirmed: ({ transaction, reason }) =>
+        void alerts.alert(
+          `unconfirmed-${transaction}`,
+          "Touchstone: a standard-route payment was not confirmed",
+          `A settlement went out but could not be confirmed, so its result was not served: ${reason}. Transaction ${transaction}. Check it on Basescan; if it paid, the buyer paid without a result.`,
+        ),
+    });
+  };
+  const options = paywallOptionsFor(
+    profile,
+    env,
+    createSelfSettler,
+    (network) => console.warn(`[paywall] ${profile}: not offering ${network}, its settler is not configured`),
+    makeStandard,
   );
+
+  // The cost guard decides, per 402, whether the standard route is offered.
+  const kind = standardSettlerKind(env);
+  if (options.selfSettled && kind) {
+    const guards = new Map<string, { offered: () => Promise<boolean> }>(
+      PROFILES[profile].standardRoute.map((n) => [
+        n.network,
+        createRouteGuard({
+          settler: kind,
+          priceUsd: n.minimumPriceUsd,
+          db: env.SETTLEMENTS as never,
+          rpcUrl: rpcFor(n),
+          gasKeyAddress:
+            kind === "self" && env.BASE_GAS_SETTLER_PRIVATE_KEY
+              ? privateKeyToAccount(
+                  (env.BASE_GAS_SETTLER_PRIVATE_KEY.startsWith("0x")
+                    ? env.BASE_GAS_SETTLER_PRIVATE_KEY
+                    : `0x${env.BASE_GAS_SETTLER_PRIVATE_KEY}`) as `0x${string}`,
+                ).address
+              : undefined,
+          alerts,
+        }),
+      ]),
+    );
+    options.selfSettled.offered = async (network) => (await guards.get(network)?.offered()) ?? true;
+  }
   options.siuPricing = {
     loadPrint: remembered(SIU_PRINT_TTL_MS, () =>
       commodityPrintOfRecord(githubDataSource(env.PRINTS_CACHE)),

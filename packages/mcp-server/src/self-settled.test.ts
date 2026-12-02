@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { NextFunction, Request, Response } from "express";
 import {
+  BASE_SEPOLIA_USDC,
+  GATEWAY_BATCHED_NAME,
   KITE_MAINNET,
   KITE_TESTNET,
   exactRequirementsFor,
@@ -265,5 +267,93 @@ describe("withSelfSettledNetworks", () => {
     expect(circle).toHaveBeenCalledTimes(1);
     expect(verifyAndSettle).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the standard route beside Circle's on the same network", () => {
+  // Base Sepolia carries both Circle's batched offer (in CIRCLE_402) and the standard one.
+  const opts = (settlers: Record<string, SelfSettler> = {}, offered?: (n: string) => Promise<boolean>) => ({
+    networks: [BASE_SEPOLIA_USDC, KITE_TESTNET],
+    payTo: TREASURY,
+    settlers,
+    ...(offered ? { offered } : {}),
+  });
+  const networksOf = (h: string) =>
+    decode(h).accepts.map((a: { network: string; extra?: { name?: string } }) => `${a.network} ${a.extra?.name}`);
+
+  it("lists the standard offer FIRST, Circle's next, Kite last", async () => {
+    const { res, headers } = fakeRes();
+    await withSelfSettledNetworks("$0.001", fakeCircle(), opts())({ headers: {} } as Request, res, vi.fn());
+    expect(networksOf(headers["PAYMENT-REQUIRED"] as string)).toEqual([
+      "eip155:84532 USDC",
+      "eip155:84532 GatewayWalletBatched",
+      "eip155:5042002 GatewayWalletBatched",
+      "eip155:2368 PYUSD",
+    ]);
+    const standard = decode(headers["PAYMENT-REQUIRED"] as string).accepts[0];
+    expect(standard).toMatchObject({ scheme: "exact", amount: "3000", maxTimeoutSeconds: 300 });
+  });
+
+  it("leaves an offer out when the cost guard says so, and keeps it when the guard itself fails", async () => {
+    const a = fakeRes();
+    await withSelfSettledNetworks(
+      "$0.001",
+      fakeCircle(),
+      opts({}, async (n) => n !== BASE_SEPOLIA_USDC.network),
+    )({ headers: {} } as Request, a.res, vi.fn());
+    expect(networksOf(a.headers["PAYMENT-REQUIRED"] as string)[0]).toBe("eip155:84532 GatewayWalletBatched");
+
+    const b = fakeRes();
+    await withSelfSettledNetworks(
+      "$0.001",
+      fakeCircle(),
+      opts({}, async () => {
+        throw new Error("RPC down");
+      }),
+    )({ headers: {} } as Request, b.res, vi.fn());
+    expect(networksOf(b.headers["PAYMENT-REQUIRED"] as string)[0]).toBe("eip155:84532 USDC");
+  });
+
+  it("a payment on Circle's batched offer goes to Circle, though the network is ours too", async () => {
+    const circle = fakeCircle();
+    const { settler, verifyAndSettle } = settlerReturning({ ok: true, payer: "x", transaction: "x", network: "x" });
+    const req = paidReq({ ...CIRCLE_402.accepts[0], extra: { name: GATEWAY_BATCHED_NAME, version: "1" } });
+    await withSelfSettledNetworks("$0.001", circle, opts({ [BASE_SEPOLIA_USDC.network]: settler }))(
+      req,
+      fakeRes().res,
+      vi.fn(),
+    );
+    expect(circle).toHaveBeenCalledTimes(1);
+    expect(verifyAndSettle).not.toHaveBeenCalled();
+  });
+
+  it("a payment on the standard offer is settled by its settler, and the route and gas ride on the request", async () => {
+    const circle = fakeCircle();
+    const { settler, verifyAndSettle } = settlerReturning({
+      ok: true,
+      payer: "0xbuyer",
+      transaction: "0xtx",
+      network: "eip155:84532",
+      settledBy: "facilitator",
+      gasUsed: "61000",
+      effectiveGasPriceWei: "6000000",
+    });
+    const ours = exactRequirementsFor(BASE_SEPOLIA_USDC, "$0.001", TREASURY);
+    const req = paidReq({ ...ours, extra: { ...ours.extra, touchstone: { price_msiu: "2118" } } });
+    const next = vi.fn() as unknown as NextFunction;
+    await withSelfSettledNetworks("$0.001", circle, opts({ [BASE_SEPOLIA_USDC.network]: settler }))(
+      req,
+      fakeRes().res,
+      next,
+    );
+    expect(circle).not.toHaveBeenCalled();
+    expect(verifyAndSettle.mock.calls[0]?.[1]).toEqual(ours);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect((req as unknown as { payment: unknown }).payment).toMatchObject({
+      route: "facilitator",
+      amount: "3000",
+      gasUsed: "61000",
+      effectiveGasPriceWei: "6000000",
+    });
   });
 });

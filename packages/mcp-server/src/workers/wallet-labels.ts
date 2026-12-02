@@ -89,6 +89,18 @@ export const WALLET_LABELS: readonly LabelledWallet[] = [
     since: "2026-11-26",
   },
   {
+    address: "0xbEee12b73446388f849CD21BBE17871121341d00",
+    label: "internal",
+    note: "AgentCash test wallet: our own standard-x402 payment tests (funded $0.05 by the owner, 2026-12-02)",
+    since: "2026-12-02",
+  },
+  {
+    address: "0xDD4C2b4f0B5385E73Ca5F6D2cf77a4d57159661a",
+    label: "internal",
+    note: "Base gas key for the standard route's self-settle fallback: gas only, never holds USDC",
+    since: "2026-12-02",
+  },
+  {
     address: "0x5a26f55FA55D17C8E7B9277Bd41AD1Ba1C04ceA3",
     label: "internal",
     note: "demo seller A",

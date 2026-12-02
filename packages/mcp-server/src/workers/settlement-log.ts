@@ -10,7 +10,7 @@ import { SETTLEMENTS_CLASSIFIED_VIEW } from "./wallet-labels.js";
  * batched Nanopayment (the on-chain batch transaction is only known later, at reconciliation, so
  * `batch_tx` starts empty), or the on-chain transaction hash for a payment this server settled itself.
  */
-export type SettlementRoute = "gateway-batched" | "self-settled";
+export type SettlementRoute = "gateway-batched" | "self-settled" | "facilitator";
 
 export interface SettlementEntry {
   tool: string;

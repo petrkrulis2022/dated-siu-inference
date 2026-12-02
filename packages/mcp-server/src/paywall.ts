@@ -30,7 +30,12 @@ export interface PaywallOptions {
    * Networks Circle's Gateway does not cover (Kite), settled by this server itself — see
    * ./self-settled.ts. Absent means the paywall is exactly Circle's, unchanged.
    */
-  selfSettled?: { networks: SelfSettledNetwork[]; settlers: Record<string, SelfSettler> };
+  selfSettled?: {
+    networks: SelfSettledNetwork[];
+    settlers: Record<string, SelfSettler>;
+    /** Whether a 402 offers a network right now (the standard route's cost guard). */
+    offered?: (network: string) => Promise<boolean>;
+  };
   /**
    * States each 402's price in mSIU too, at the latest Commodity print (./siu-price-402.ts). Absent
    * means 402s carry the USDC amounts only.
@@ -145,6 +150,7 @@ export function createToolPaywall(
             networks: selfSettled.networks,
             settlers: selfSettled.settlers,
             payTo: sellerAddress,
+            ...(selfSettled.offered ? { offered: selfSettled.offered } : {}),
           });
   // The SIU price goes on last, so it prices every offer in the finished 402, Kite's included.
   const siuPricing = options.siuPricing;

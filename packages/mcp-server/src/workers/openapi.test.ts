@@ -203,6 +203,14 @@ describe("buildOpenApi", () => {
       );
     });
 
+    it("on mainnet, states the standard route's $0.003 minimum on Base, and names Base only once", () => {
+      const d = doc("mainnet");
+      expect(d.paths["/v1/quote"]?.get?.description).toContain(
+        "Base, plain USDC (standard x402, no Gateway deposit) (eip155:8453) charges at least $0.003",
+      );
+      expect(d.info["x-touchstone-networks"]).toEqual(["eip155:8453", "eip155:5042"]);
+    });
+
     it("on mainnet, where Kite is held back, mentions no Kite network or floor", () => {
       const text = JSON.stringify(doc("mainnet"));
       expect(text).not.toMatch(/Kite|eip155:2366/);
