@@ -4,6 +4,7 @@ import { toFacilitatorEvmSigner } from "@x402/evm";
 import { ExactEvmScheme } from "@x402/evm/exact/facilitator";
 import type { NextFunction, Request, Response } from "express";
 import type { ToolMiddleware } from "./paywall.js";
+import { STANDARD_ROUTE } from "@touchstone/print";
 
 /**
  * x402 "exact" payments settled outside Circle's Gateway: Kite (this server settles them itself,
@@ -124,7 +125,7 @@ export const BASE_MAINNET_USDC: SelfSettledNetwork = {
   asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   decimals: 6,
   eip712: { name: "USD Coin", version: "2" },
-  minimumPriceUsd: "0.002",
+  minimumPriceUsd: STANDARD_ROUTE.minimumUsd,
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   listFirst: true,
 };
@@ -138,7 +139,7 @@ export const BASE_SEPOLIA_USDC: SelfSettledNetwork = {
   asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
   decimals: 6,
   eip712: { name: "USDC", version: "2" },
-  minimumPriceUsd: "0.002",
+  minimumPriceUsd: STANDARD_ROUTE.minimumUsd,
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   listFirst: true,
 };

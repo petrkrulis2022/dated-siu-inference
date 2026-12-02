@@ -6,7 +6,7 @@ pubDate: 2026-11-28
 
 # Privacy
 
-Last updated 28 November 2026.
+Last updated 2 December 2026.
 
 Touchstone Assay publishes Dated SIU, the daily benchmark price of verified AI work. This page says what our services record when you use them. It describes what the code does today; if that changes, this page changes with it.
 
@@ -17,7 +17,8 @@ These are `https://mcp.touchstoneassay.com/mcp` and the `/v1/…` routes next to
 **What we record**
 
 - **Every call:** which tool was called, and which listing the link came from (the `?via=` tag, for example `registry` or `mcprush`). A call with no tag is recorded as `direct`.
-- **Every paid call, in addition:** the paying wallet's address, the amount, the network, the payment route, Circle's payment reference and the time.
+- **When a paid tool answers with a price instead of a result** (an x402 402): the browser or agent name the client sent (its User-Agent, shortened), counted per day, so we can tell monitors and crawlers from agents that saw a price and did not pay.
+- **Every paid call, in addition:** the paying wallet's address, the amount, the network, the payment route, the payment's reference (Circle's, or the blockchain transaction) and the time. For payments settled in batches, we later add the batch's blockchain transaction from Circle's public record.
 - **Sessions:** if a client opens an MCP session with a `?via=` tag, we remember the tag for that session for 7 days, filed under a one-way hash of the session id, not the id itself.
 
 **What we do not record**
@@ -46,7 +47,8 @@ Touchstone Assay's websites are hosted on Cloudflare, which handles every reques
 ## Others who handle data
 
 - **Cloudflare** runs our servers, our database and our analytics. Cloudflare sees the IP address of every request to our services under its own privacy policy, which is outside our control.
-- **Circle** settles the paid calls through Circle Gateway. Circle sees the payment.
+- **Circle** settles paid calls made through Circle Gateway. Circle sees the payment.
+- **Coinbase** settles paid calls made in plain USDC on Base (the standard x402 route), through its x402 facilitator, and checks each payment against sanctions lists. Coinbase sees the payment.
 - **The blockchains** (Base and Arc) are public: a payment settled there is visible to everyone.
 - **Anthropic** receives chat messages, as described above.
 

@@ -5,6 +5,7 @@ import {
   MAINNET_PAYMENT_NETWORKS,
   MAINNET_UNAVAILABLE_TOOLS,
   PAYMENT_ROUTE,
+  STANDARD_ROUTE,
   REGISTRY_DESCRIPTION,
   SITE_DESCRIPTION,
   SITE_LABEL,
@@ -75,8 +76,23 @@ describe("the paid tools' public facts", () => {
 
   it("states the networks in one sentence every page reuses", () => {
     expect(paymentNetworksText()).toBe(
-      "USDC on Base (eip155:8453) and Arc (eip155:5042) mainnet, over x402 through Circle Gateway (batched nanopayments)",
+      "USDC on Base (eip155:8453) and Arc (eip155:5042) mainnet, over x402 through Circle Gateway (batched nanopayments) at each tool's price, " +
+        "or as plain USDC on Base with no Gateway deposit, settled by Coinbase's x402 facilitator, at least $0.002 a call",
     );
+  });
+
+  it("states the standard route, plain USDC on Base, at the $0.002 minimum the paywall charges", () => {
+    expect(STANDARD_ROUTE).toEqual({
+      name: "Base",
+      caip2: "eip155:8453",
+      asset: "USDC",
+      assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      minimumUsd: "0.002",
+      settledBy: "Coinbase's x402 facilitator",
+    });
+    // The same USDC contract as the Base entry in the network list.
+    expect(MAINNET_PAYMENT_NETWORKS.find((n) => n.caip2 === STANDARD_ROUTE.caip2)?.assetAddress).toBe(STANDARD_ROUTE.assetAddress);
+    expect(PAYMENT_ROUTE).toContain("at least $0.002 a call");
   });
 
   it("points at the documentation of the 402's SIU price block", () => {

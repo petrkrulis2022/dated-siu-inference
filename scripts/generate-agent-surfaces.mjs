@@ -24,6 +24,7 @@ const {
   PAID_TOOL_PRICES_USD,
   MAINNET_PAYMENT_NETWORKS,
   PAYMENT_ROUTE,
+  STANDARD_ROUTE,
   MAINNET_UNAVAILABLE_NOTES,
   SIU_PRICE_DOCS_URL,
   SIU_PRICE_MAX_AGE_DAYS,
@@ -54,6 +55,8 @@ export const PAYMENT_NETWORKS = ${ts(MAINNET_PAYMENT_NETWORKS)} as const;
 
 export const PAYMENT_ROUTE = ${JSON.stringify(PAYMENT_ROUTE)};
 
+export const STANDARD_ROUTE = ${ts(STANDARD_ROUTE)} as const;
+
 export const PAYMENT_NETWORKS_TEXT = ${JSON.stringify(paymentNetworksText())};
 
 export const MAINNET_UNAVAILABLE_NOTES: Record<string, string> = ${ts(MAINNET_UNAVAILABLE_NOTES)};
@@ -82,7 +85,7 @@ const block = [
   `| Description, MCP registry (100 characters max) | ${REGISTRY_DESCRIPTION} |`,
   `| Payment networks | ${MAINNET_PAYMENT_NETWORKS.map((n) => `${n.name} \`${n.caip2}\` (${n.asset} \`${short(n.assetAddress)}\`)`).join(", ")}: mainnet |`,
   `| Payment route | ${PAYMENT_ROUTE} |`,
-  `| Prices (USDC) | \`get_index\` free · ${prices} |`,
+  `| Prices (USDC) | \`get_index\` free · ${prices} (through Circle Gateway); plain USDC on ${STANDARD_ROUTE.name}: at least $${STANDARD_ROUTE.minimumUsd} a call |`,
   `| Not on mainnet yet | ${unavailable} |`,
   `| SIU price | ${SIU_PRICE_RULE} [How it is computed](${SIU_PRICE_DOCS_URL}). |`,
   "",

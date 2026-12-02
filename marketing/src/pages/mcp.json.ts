@@ -7,6 +7,7 @@ import {
   MCP_TOOLS,
   PAYMENT_NETWORKS,
   PAYMENT_ROUTE,
+  STANDARD_ROUTE,
   SIU_PRICE_DOCS_URL,
   SIU_PRICE_RULE,
 } from "@/lib/mcp-info";
@@ -34,6 +35,15 @@ export const GET: APIRoute = () => {
         address: n.assetAddress,
       })),
       route: PAYMENT_ROUTE,
+      standard_route: {
+        name: STANDARD_ROUTE.name,
+        eip155: STANDARD_ROUTE.caip2,
+        asset: STANDARD_ROUTE.asset,
+        address: STANDARD_ROUTE.assetAddress,
+        minimum_usd: STANDARD_ROUTE.minimumUsd,
+        settled_by: STANDARD_ROUTE.settledBy,
+        note: "Plain x402 USDC, no Circle Gateway deposit needed; each 402 lists this offer first.",
+      },
       siu_price: { rule: SIU_PRICE_RULE, docs: SIU_PRICE_DOCS_URL, live: LIVE_PRICES_URL },
     },
     tools: MCP_TOOLS.map((tool) => ({

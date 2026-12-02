@@ -357,3 +357,13 @@ describe("the standard route beside Circle's on the same network", () => {
     });
   });
 });
+
+describe("the standard route's minimum", () => {
+  it("comes from the shared public facts, so the 402 and the pages cannot disagree", async () => {
+    const { STANDARD_ROUTE } = await import("@touchstone/print");
+    const { BASE_MAINNET_USDC: base, BASE_SEPOLIA_USDC: sepolia } = await import("./self-settled.js");
+    expect(base.minimumPriceUsd).toBe(STANDARD_ROUTE.minimumUsd);
+    expect(sepolia.minimumPriceUsd).toBe(STANDARD_ROUTE.minimumUsd);
+    expect(base.asset).toBe(STANDARD_ROUTE.assetAddress);
+  });
+});
