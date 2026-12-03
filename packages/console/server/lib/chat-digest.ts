@@ -12,12 +12,15 @@
 const TODAY_START = "strftime('%Y-%m-%dT00:00:00.000Z', 'now')";
 
 export const CHAT_DIGEST_SQL = "SELECT * FROM weekly_digests ORDER BY week_start DESC LIMIT 1";
+/** Our own internal test chats (chat-server migration 0003) are left out of every figure here (owner's rule, 2026-12-03). */
+const VISITOR = "internal = 0";
+const VISITOR_SESSIONS = "session_id IN (SELECT session_id FROM conversations WHERE internal = 0)";
 export const CHAT_TODAY_SQL =
-  `SELECT (SELECT COUNT(*) FROM conversations WHERE last_message_at >= ${TODAY_START}) AS conversations, ` +
-  `(SELECT COUNT(*) FROM messages WHERE created_at >= ${TODAY_START}) AS messages, ` +
-  `(SELECT COUNT(*) FROM conversations WHERE closing_asked_at IS NOT NULL) AS closing_asked, ` +
-  `(SELECT COALESCE(SUM(closing_answered), 0) FROM conversations) AS closing_answered`;
-export const CHAT_COSTS_TODAY_SQL = `SELECT cost_usd FROM messages WHERE cost_usd IS NOT NULL AND created_at >= ${TODAY_START}`;
+  `SELECT (SELECT COUNT(*) FROM conversations WHERE ${VISITOR} AND last_message_at >= ${TODAY_START}) AS conversations, ` +
+  `(SELECT COUNT(*) FROM messages WHERE ${VISITOR_SESSIONS} AND created_at >= ${TODAY_START}) AS messages, ` +
+  `(SELECT COUNT(*) FROM conversations WHERE ${VISITOR} AND closing_asked_at IS NOT NULL) AS closing_asked, ` +
+  `(SELECT COALESCE(SUM(closing_answered), 0) FROM conversations WHERE ${VISITOR}) AS closing_answered`;
+export const CHAT_COSTS_TODAY_SQL = `SELECT cost_usd FROM messages WHERE ${VISITOR_SESSIONS} AND cost_usd IS NOT NULL AND created_at >= ${TODAY_START}`;
 
 export const CHAT_DIGEST_STATEMENTS = [
   CHAT_DIGEST_SQL,
