@@ -22,6 +22,10 @@ export function ChatAnalyticsPanel(): React.JSX.Element {
   return (
     <div className="panel">
       <h2>Chat analytics</h2>
+      <p className="muted">
+        Visitors only: our own test chats are left out of every figure. To read what visitors wrote, open the{" "}
+        <strong>Chats</strong> tab and click a conversation for its full transcript.
+      </p>
       {error && <p className="bad">{error}</p>}
 
       {data && (
@@ -36,7 +40,7 @@ export function ChatAnalyticsPanel(): React.JSX.Element {
           </div>
           <div className="stat">
             <div className="value">${data.today.spent_usd}</div>
-            <div className="label">Model cost of today's replies</div>
+            <div className="label">Model cost of today's visitor replies</div>
           </div>
           <div className="stat">
             <div className="value">
