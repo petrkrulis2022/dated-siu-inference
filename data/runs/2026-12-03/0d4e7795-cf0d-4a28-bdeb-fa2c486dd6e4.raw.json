@@ -1,0 +1,39 @@
+{
+  "id": "e123ab23-399f-9871-ab40-b2cd0cccd97b",
+  "object": "chat.completion",
+  "created": 1796259348,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "061E34\n8249F2\nD3CD00\n57DA63",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nFour access codes were found: 061E34, 8249F2, D3CD00, and 57DA63.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22479,
+    "completion_tokens": 17,
+    "total_tokens": 22857,
+    "prompt_tokens_details": {
+      "text_tokens": 22479,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 361,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 454980000
+  },
+  "system_fingerprint": "fp_6df9974d3109903b",
+  "service_tier": "default"
+}

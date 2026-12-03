@@ -1,0 +1,24 @@
+{
+  "run_id": "aa7b85cd-7ffb-4610-aea6-ff3265dd09c6",
+  "model_id": "llama-3.3-70b-deepinfra",
+  "task_class": "T2",
+  "instance_id": "T2-04",
+  "seed": 1802608945,
+  "attempt": 1,
+  "usage": {
+    "input": 21701,
+    "output": 48,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 3031,
+  "gate_passed": true,
+  "raw_response_ref": "aa7b85cd-7ffb-4610-aea6-ff3265dd09c6.raw.json",
+  "deviations": [
+    "retry 1: OpenAI-compatible request failed: 429",
+    "retry 2: OpenAI-compatible request failed: 429",
+    "retry 3: OpenAI-compatible request failed: 429"
+  ],
+  "service_tier": "default",
+  "billed_usd": "0.00218546"
+}

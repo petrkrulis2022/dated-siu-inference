@@ -1,0 +1,39 @@
+{
+  "id": "19525ced-a482-47bf-91f6-b4043b35232a",
+  "object": "chat.completion",
+  "created": 1796259341,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"tracking_id\": \"SH-303AEE\",\n  \"origin_city\": \"Denver\",\n  \"destination_city\": \"Perth\",\n  \"weight_kg\": 49,\n  \"status\": \"in_transit\",\n  \"priority\": \"express\"\n}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nI found the shipment details in the report. The record is SH-303AEE from Denver to Perth weighing 49 kg with express priority and in_transit status.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2106,
+    "completion_tokens": 64,
+    "total_tokens": 2420,
+    "prompt_tokens_details": {
+      "text_tokens": 2106,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 250,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 43680000
+  },
+  "system_fingerprint": "fp_30a3f398e5",
+  "service_tier": "default"
+}
