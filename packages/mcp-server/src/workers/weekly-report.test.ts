@@ -10,6 +10,8 @@ import {
   type PaidRow,
   AGENT_ROWS_SQL,
   UNRECONCILED_COUNT_SQL,
+  reclassAgents,
+  viaLabel,
 } from "./weekly-report.js";
 
 const WEEK = {
@@ -88,7 +90,7 @@ describe("buildWeeklyReport", () => {
       text.split("\n").find((l) => l.includes(via) && l.includes(traffic)) ?? "";
     // registry/organic: 3 calls, 2 wallets, 0.004000 USDC (Base and Arc are both USDC, 6 decimals)
     expect(line("registry", "unlabelled")).toMatch(/registry\s+unlabelled\s+3\s+2\s+0\.004000 USDC/);
-    expect(line("direct", "internal")).toMatch(/direct\s+internal\s+2\s+1\s+0\.003000 USDC/);
+    expect(line("untagged", "internal")).toMatch(/untagged\s+internal\s+2\s+1\s+0\.003000 USDC/);
     expect(text).toContain("Total: 5 paid calls, 0.007000 USDC. Unlabelled (to confirm): 3 calls from 2 wallets.");
   });
 
@@ -285,6 +287,31 @@ describe("the report's classes", () => {
     });
     expect(text.toLowerCase()).not.toContain("organic");
     expect(text).toMatch(/x402scan\s+unlabelled\s+1\s+1/);
-    expect(text).toMatch(/direct\s+sale\s+1\s+1/);
+    expect(text).toMatch(/untagged\s+sale\s+1\s+1/);
+    expect(text).not.toMatch(/^\s+direct\s/m);
+  });
+});
+
+describe("agent strings in the report", () => {
+  it("re-classes stored rows with today's list, keeps us as stored, and merges what lands together", () => {
+    expect(
+      reclassAgents([
+        { agent_class: "unknown", agent: "x402-census-probe/2.1 (independent index research)", calls: 8 },
+        { agent_class: "unknown", agent: "node", calls: 7 },
+        { agent_class: "us", agent: "node", calls: 2 },
+        { agent_class: "monitor", agent: "x402-census-probe/2.1 (independent index research)", calls: 1 },
+      ]).sort((a, b) => a.agent_class.localeCompare(b.agent_class)),
+    ).toEqual([
+      { agent_class: "monitor", agent: "x402-census-probe/2.1 (independent index research)", calls: 9 },
+      { agent_class: "unknown", agent: "node", calls: 7 },
+      { agent_class: "us", agent: "node", calls: 2 },
+    ]);
+  });
+
+  it("calls a missing ?via= tag untagged, never direct", () => {
+    expect(viaLabel("direct")).toBe("untagged");
+    expect(viaLabel("")).toBe("untagged");
+    expect(viaLabel(null)).toBe("(untracked)");
+    expect(viaLabel("registry")).toBe("registry");
   });
 });

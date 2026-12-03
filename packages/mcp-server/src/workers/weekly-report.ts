@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { PAYMENT_NETWORK_FACTS, atomicToDecimal } from "../settlement-csv.js";
 import type { CallKind } from "./calls-daily.js";
+import { classifyAgent } from "./challenge-agents.js";
 
 /**
  * The weekly calls-by-listing email (owner's decision, 2026-11-30, "option c"): every Monday 07:07
@@ -45,6 +46,28 @@ export interface AgentRow {
 
 /** How many agent strings the report lists per class. */
 const AGENTS_PER_CLASS = 10;
+
+/**
+ * Agent rows as the report shows them: classed again with today's list (rows are classed when
+ * written, so a widened list also sorts the older rows), with "us" kept as stored because it comes
+ * from the listing tag, which the row does not carry. Rows that land in the same class merge.
+ */
+export function reclassAgents(rows: readonly AgentRow[]): AgentRow[] {
+  const merged = new Map<string, AgentRow>();
+  for (const r of rows) {
+    const cls = r.agent_class === "us" ? "us" : classifyAgent(r.agent, "untagged");
+    const key = `${cls}|${r.agent}`;
+    const prev = merged.get(key);
+    merged.set(key, { agent_class: cls, agent: r.agent, calls: Number(prev?.calls ?? 0) + Number(r.calls) });
+  }
+  return [...merged.values()];
+}
+
+/** A listing tag as the report shows it: no ?via= tag reads "untagged", not "direct" (owner, 2026-12-03). */
+export function viaLabel(via: string | null): string {
+  if (via === null) return "(untracked)";
+  return via === "direct" || via === "" ? "untagged" : via;
+}
 
 /** The day the call counter started; weeks before it have no free-call or 402 counts. */
 export const COUNTING_SINCE = "2026-11-30";
@@ -151,7 +174,7 @@ export function buildWeeklyReport(input: {
     const unlabelledWallets = new Map<string, { via: string; calls: number }>();
     let unlabelledCalls = 0;
     for (const row of input.paid) {
-      const via = row.via ?? "(untracked)";
+      const via = viaLabel(row.via);
       const cls = reportClass(row.traffic);
       const key = `${via}|${cls}`;
       const g = groups.get(key) ?? {
@@ -204,9 +227,10 @@ export function buildWeeklyReport(input: {
   const byVia = new Map<string, { free: number; challenge: number }>();
   for (const row of input.counts) {
     if (row.kind !== "free" && row.kind !== "challenge") continue;
-    const v = byVia.get(row.via) ?? { free: 0, challenge: 0 };
+    const label = viaLabel(row.via);
+    const v = byVia.get(label) ?? { free: 0, challenge: 0 };
     v[row.kind] += Number(row.calls);
-    byVia.set(row.via, v);
+    byVia.set(label, v);
   }
   if (byVia.size === 0) {
     lines.push("No free calls or 402s counted this week.");
@@ -237,7 +261,7 @@ export function buildWeeklyReport(input: {
       { key: "us", title: "Us (Touchstone's own tests and services)" },
     ];
     for (const { key, title } of classes) {
-      const rows = input.agents
+      const rows = reclassAgents(input.agents)
         .filter((r) => r.agent_class === key)
         .sort((a, b) => Number(b.calls) - Number(a.calls) || a.agent.localeCompare(b.agent));
       const total = rows.reduce((n, r) => n + Number(r.calls), 0);
@@ -264,7 +288,7 @@ export function buildWeeklyReport(input: {
     "",
     "How to read this:",
     "- Traffic classes: internal = Touchstone's own wallets; campaign = wallets funded by Touchstone's own allowances or bounties; unlabelled = any other wallet, not yet confirmed as an outside buyer; sale = a buyer the owner confirmed.",
-    '- Listings come from the ?via= tag on the server address: "direct" = no tag; "touchstone" = Touchstone\'s own services (the chat assistant, health checks); "site" = our own pages; "other" = an unknown tag; "(untracked)" = paid before tags were recorded.',
+    '- Listings come from the ?via= tag on the server address: "untagged" = no ?via= tag (crawlers, indexes and anyone calling the plain URL; it does not mean people came to us directly); "touchstone" = Touchstone\'s own services (the chat assistant, health checks); "site" = our own pages; "other" = an unknown tag; "(untracked)" = paid before tags were recorded.',
     "- A 402 is a price shown to a caller that has not paid yet; crawlers and marketplace health checks see them too.",
     `- Free calls and 402s are counted from ${COUNTING_SINCE} on.`,
   );

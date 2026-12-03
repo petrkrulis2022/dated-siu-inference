@@ -15,7 +15,7 @@ export const FUNNEL_DAYS = 30;
 
 export const CHATS_CONVERSATIONS_SQL =
   "SELECT session_id, visitor_type, started_at, last_message_at, message_count, quote_offered, paid_call_followed, " +
-  "closing_asked_at, closing_answered, errors, ended_without_answer " +
+  "closing_asked_at, closing_answered, errors, ended_without_answer, internal, internal_reason " +
   `FROM conversations ORDER BY started_at DESC LIMIT ${CHATS_LIMIT}`;
 
 export const CHATS_MESSAGES_SQL =
@@ -50,12 +50,17 @@ export interface ChatConversation {
   ended_without_answer: boolean;
   /** Model cost of the assistant's replies, an exact decimal string. */
   cost_usd: string;
+  /** One of our own tests: hidden by default and left out of every count (owner's rule, 2026-12-03). */
+  internal: boolean;
+  /** Why it is internal: what marked it automatically, or the dated record a hand label rests on. */
+  internal_reason: string | null;
   messages: ChatMessage[];
 }
 
 export interface ChatsReport {
   limit: number;
-  totals: { conversations: number; agent: number; human: number; unknown: number; quote_offered: number; closing_answered: number };
+  /** Every figure counts visitors only: our own internal test chats are left out, and counted apart in `internal`. */
+  totals: { conversations: number; agent: number; human: number; unknown: number; quote_offered: number; closing_answered: number; internal: number };
   conversations: ChatConversation[];
 }
 
@@ -128,20 +133,24 @@ export function summariseChats(
       errors: num(c.errors),
       ended_without_answer: num(c.ended_without_answer) > 0,
       cost_usd: sumDecimals(messages.map((m) => m.cost_usd)),
+      internal: num(c.internal) > 0,
+      internal_reason: c.internal_reason === null || c.internal_reason === undefined ? null : String(c.internal_reason),
       messages,
     };
   });
 
-  const count = (type: string) => conversations.filter((c) => c.visitor_type === type).length;
+  const visitors = conversations.filter((c) => !c.internal);
+  const count = (type: string) => visitors.filter((c) => c.visitor_type === type).length;
   return {
     limit: CHATS_LIMIT,
     totals: {
-      conversations: conversations.length,
+      conversations: visitors.length,
       agent: count("agent"),
       human: count("human"),
-      unknown: conversations.length - count("agent") - count("human"),
-      quote_offered: conversations.filter((c) => c.quote_offered).length,
-      closing_answered: conversations.filter((c) => c.closing_answered).length,
+      unknown: visitors.length - count("agent") - count("human"),
+      quote_offered: visitors.filter((c) => c.quote_offered).length,
+      closing_answered: visitors.filter((c) => c.closing_answered).length,
+      internal: conversations.length - visitors.length,
     },
     conversations,
   };
@@ -159,7 +168,9 @@ export function summariseFunnel(rows: readonly Record<string, unknown>[]): Funne
     }
     const kind = str(r.kind);
     if (kind !== "free" && kind !== "challenge" && kind !== "paid") continue;
-    const via = str(r.via) || "direct";
+    // No ?via= tag reads "untagged", not "direct": it does not mean people came to us directly (owner, 2026-12-03).
+    const tag = str(r.via);
+    const via = tag === "" || tag === "direct" ? "untagged" : tag;
     const row = byVia.get(via) ?? { via, free: 0, challenge: 0, paid: 0 };
     row[kind] += calls;
     totals[kind] += calls;

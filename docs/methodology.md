@@ -638,6 +638,21 @@ reasoning. This rule applies from this revision onward, including to admission e
 (Registry inclusion policy, criterion 3) for any future candidate — stated here, dated, before the
 first run that uses it, per this document's own revision discipline elsewhere.
 
+### Known issue: T2's prompt asks for order, its gate does not check it (recorded 2026-12-03)
+
+T2's prompt asks the model to list every planted access code "in the order they appear in the
+document". Its gate (`packages/basket/src/t2/grade.ts`) passes an answer when all four planted codes
+appear anywhere in it, and does not check their order. So an answer with all four codes in the wrong
+order passes today. The gate is the rule the prints were computed under, and it stays the rule for
+now: the prompt and the gate disagree, and no published number moves because of this note.
+
+**No fix in the current methodology.** The disagreement is resolved in the next methodology
+release, and only after a shadow measurement: the stored T2 answers of past runs are graded again
+with an order-checking gate beside the current one, and how pass rates (and so class costs) would
+change is published before the rule is chosen. Either fix, checking the order or dropping the word
+from the prompt, is a rule change under Methodology versioning, dated before the first print that
+uses it, and never applied to a print already published.
+
 ### Why quality gates define usefulness — the Pearl cuPOW case
 
 This is the argument for why §5's gates exist at all, not a restatement of them.

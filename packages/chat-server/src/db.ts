@@ -46,14 +46,16 @@ export async function ensureConversation(
   visitorType: string,
   ipHash: string,
   nowIso: string,
+  /** Why this is one of our own tests (./internal.ts), or null for a visitor. Internal chats are kept, hidden, uncounted and never deleted. */
+  internalReason: string | null = null,
 ): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO conversations (session_id, visitor_type, ip_hash, started_at, last_message_at, message_count, quote_offered, paid_call_followed, ended_without_answer)
-       VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0)
+      `INSERT INTO conversations (session_id, visitor_type, ip_hash, started_at, last_message_at, message_count, quote_offered, paid_call_followed, ended_without_answer, internal, internal_reason)
+       VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?)
        ON CONFLICT(session_id) DO NOTHING`,
     )
-    .bind(sessionId, visitorType, ipHash, nowIso, nowIso)
+    .bind(sessionId, visitorType, ipHash, nowIso, nowIso, internalReason ? 1 : 0, internalReason)
     .run();
 }
 
@@ -112,7 +114,7 @@ export async function countClosingInWeek(
 ): Promise<{ asked: number; answered: number }> {
   const row = await db
     .prepare(
-      "SELECT COUNT(*) AS asked, COALESCE(SUM(closing_answered), 0) AS answered FROM conversations WHERE closing_asked_at >= ? AND closing_asked_at < ?",
+      "SELECT COUNT(*) AS asked, COALESCE(SUM(closing_answered), 0) AS answered FROM conversations WHERE internal = 0 AND closing_asked_at >= ? AND closing_asked_at < ?",
     )
     .bind(weekStartIso, weekEndIso)
     .first<{ asked: number; answered: number }>();
@@ -177,7 +179,10 @@ export async function getWeekUserMessages(
   weekEndIso: string,
 ): Promise<string[]> {
   const { results } = await db
-    .prepare("SELECT content FROM messages WHERE role = 'user' AND created_at >= ? AND created_at < ?")
+    .prepare(
+      "SELECT content FROM messages WHERE role = 'user' AND created_at >= ? AND created_at < ? " +
+        "AND session_id NOT IN (SELECT session_id FROM conversations WHERE internal = 1)",
+    )
     .bind(weekStartIso, weekEndIso)
     .all<{ content: string }>();
   return results.map((r) => r.content);
@@ -186,7 +191,7 @@ export async function getWeekUserMessages(
 export async function countDeclinedPaidCalls(db: D1Database, weekStartIso: string, weekEndIso: string): Promise<number> {
   const row = await db
     .prepare(
-      "SELECT COUNT(*) as n FROM conversations WHERE quote_offered = 1 AND paid_call_followed = 0 AND last_message_at >= ? AND last_message_at < ?",
+      "SELECT COUNT(*) as n FROM conversations WHERE internal = 0 AND quote_offered = 1 AND paid_call_followed = 0 AND last_message_at >= ? AND last_message_at < ?",
     )
     .bind(weekStartIso, weekEndIso)
     .first<{ n: number }>();
@@ -212,19 +217,22 @@ export async function markStaleConversationsUnanswered(db: D1Database, staleBefo
 export async function countUnansweredInWeek(db: D1Database, weekStartIso: string, weekEndIso: string): Promise<number> {
   const row = await db
     .prepare(
-      "SELECT COUNT(*) as n FROM conversations WHERE ended_without_answer = 1 AND last_message_at >= ? AND last_message_at < ?",
+      "SELECT COUNT(*) as n FROM conversations WHERE internal = 0 AND ended_without_answer = 1 AND last_message_at >= ? AND last_message_at < ?",
     )
     .bind(weekStartIso, weekEndIso)
     .first<{ n: number }>();
   return row?.n ?? 0;
 }
 
-/** 90-day retention for raw transcripts — weekly_digests rows are never touched, by design (no
- * per-visitor content in a digest to retain or delete). */
+/** 90-day retention for visitors' raw transcripts — weekly_digests rows are never touched, by design
+ * (no per-visitor content in a digest to retain or delete), and neither are our own internal test
+ * chats (owner's rule, 2026-12-03: our records are kept and labelled, never removed). */
 export async function deleteOldConversations(db: D1Database, cutoffIso: string): Promise<void> {
   await db
-    .prepare("DELETE FROM messages WHERE session_id IN (SELECT session_id FROM conversations WHERE last_message_at < ?)")
+    .prepare(
+      "DELETE FROM messages WHERE session_id IN (SELECT session_id FROM conversations WHERE internal = 0 AND last_message_at < ?)",
+    )
     .bind(cutoffIso)
     .run();
-  await db.prepare("DELETE FROM conversations WHERE last_message_at < ?").bind(cutoffIso).run();
+  await db.prepare("DELETE FROM conversations WHERE internal = 0 AND last_message_at < ?").bind(cutoffIso).run();
 }

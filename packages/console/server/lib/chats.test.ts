@@ -37,6 +37,7 @@ describe("the Chats statements", () => {
   it("are constant SELECTs, limited to the latest conversations, with the funnel over a fixed window", () => {
     for (const sql of [CHATS_CONVERSATIONS_SQL, CHATS_MESSAGES_SQL, CALLS_FUNNEL_SQL]) expect(sql).toMatch(/^SELECT /);
     expect(CHATS_CONVERSATIONS_SQL).toContain(`ORDER BY started_at DESC LIMIT ${CHATS_LIMIT}`);
+    expect(CHATS_CONVERSATIONS_SQL).toContain("internal");
     expect(CHATS_MESSAGES_SQL).toContain(`LIMIT ${CHATS_LIMIT}`);
     expect(CALLS_FUNNEL_SQL).toContain("date('now', '-30 day')");
   });
@@ -78,6 +79,20 @@ describe("summariseChats", () => {
   });
 });
 
+describe("internal test chats", () => {
+  it("are kept and marked, but never counted in conversations, agent/human or the quote figures", () => {
+    const r = summariseChats(
+      [conv("ours", { internal: 1, internal_reason: "auto: X-Touchstone-Internal header", quote_offered: 1, closing_answered: 1 }), conv("visitor", { visitor_type: "human" })],
+      [msg("ours", "user", "test question"), msg("visitor", "user", "hello")],
+    );
+    expect(r.conversations.map((c) => [c.session_id, c.internal, c.internal_reason])).toEqual([
+      ["ours", true, "auto: X-Touchstone-Internal header"],
+      ["visitor", false, null],
+    ]);
+    expect(r.totals).toEqual({ conversations: 1, agent: 0, human: 1, unknown: 0, quote_offered: 0, closing_answered: 0, internal: 1 });
+  });
+});
+
 describe("summariseFunnel", () => {
   it("sums free calls, payment requests and paid calls per listing, busiest first, and keeps probes apart", () => {
     const r = summariseFunnel([
@@ -90,7 +105,7 @@ describe("summariseFunnel", () => {
       { via: "touchstone", tool: "get_index", kind: "free", calls: "4" },
     ]);
     expect(r.by_via).toEqual([
-      { via: "direct", free: 3, challenge: 17, paid: 1 },
+      { via: "untagged", free: 3, challenge: 17, paid: 1 },
       { via: "touchstone", free: 4, challenge: 0, paid: 0 },
       { via: "registry", free: 2, challenge: 0, paid: 0 },
     ]);

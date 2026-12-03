@@ -46,6 +46,8 @@ export function ChatsPanel(): React.JSX.Element {
 
   const funnel = data?.funnel;
   const chats = data?.conversations;
+  // Our own internal test chats are kept but hidden by default (owner's rule, 2026-12-03).
+  const [showInternal, setShowInternal] = useState(false);
 
   return (
     <>
@@ -117,8 +119,9 @@ export function ChatsPanel(): React.JSX.Element {
         {chats && !isError(chats) && (
           <>
             <p className="muted">
-              The chat assistant's conversations, newest first (the latest {chats.limit}; the chat keeps 90 days). Emails and key-shaped strings
+              The chat assistant's conversations, newest first (the latest {chats.limit}; visitors' chats are kept 90 days, our own test chats are kept). Emails and key-shaped strings
               were removed before anything was stored. "Agent" or "human" is a guess from the request, not a fact. Click a row for the transcript.
+              Our own test chats are kept, labelled internal, hidden unless shown below, and never counted in these figures.
             </p>
             <div className="stat-row">
               <div className="stat">
@@ -140,8 +143,11 @@ export function ChatsPanel(): React.JSX.Element {
                 <div className="label">Answered "Would you pay?"</div>
               </div>
             </div>
-            {chats.conversations.length === 0 ? (
-              <p className="empty">No conversations kept.</p>
+            <label className="muted">
+              <input type="checkbox" checked={showInternal} onChange={(e) => setShowInternal(e.target.checked)} /> Show internal ({chats.totals.internal})
+            </label>
+            {chats.conversations.filter((c) => showInternal || !c.internal).length === 0 ? (
+              <p className="empty">No visitor conversations yet.</p>
             ) : (
               <table className="chat-table">
                 <thead>
@@ -155,13 +161,13 @@ export function ChatsPanel(): React.JSX.Element {
                   </tr>
                 </thead>
                 <tbody>
-                  {chats.conversations.map((c) => (
+                  {chats.conversations.filter((c) => showInternal || !c.internal).map((c) => (
                     <Fragment key={c.session_id}>
                       <tr className="chat-row" onClick={() => setOpen(open === c.session_id ? null : c.session_id)}>
                         <td>
                           {open === c.session_id ? "▾" : "▸"} {time(c.started_at)}
                         </td>
-                        <td>{c.visitor_type}</td>
+                        <td title={c.internal_reason ?? undefined}>{c.internal ? `${c.visitor_type} · internal` : c.visitor_type}</td>
                         <td>{c.messages.length}</td>
                         <td>{c.quote_offered ? "yes" : "—"}</td>
                         <td className="chat-answer">{c.closing_answer ?? (c.closing_asked ? "asked, no answer" : "—")}</td>
