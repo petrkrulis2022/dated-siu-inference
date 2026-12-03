@@ -93,9 +93,13 @@ export const WIDGET_JS = `(function () {
     addMessage("user", text);
     sendBtn.disabled = true;
 
+    // Our own tests from a browser are marked internal (src/internal.ts) when the page address
+    // contains touchstone-internal-test, e.g. https://touchstoneassay.com/#touchstone-internal-test.
+    var headers = { "content-type": "application/json" };
+    if (/touchstone-internal-test/.test(String(window.location.href))) headers["X-Touchstone-Internal"] = "1";
     fetch(origin + "/chat", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: headers,
       body: JSON.stringify({ sessionId: sessionId, message: text }),
     })
       .then(function (res) {

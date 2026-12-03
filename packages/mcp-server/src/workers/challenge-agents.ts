@@ -22,25 +22,28 @@ export type AgentClass = "monitor" | "us" | "unknown";
 const MAX_AGENT = 120;
 
 /**
- * Clients that say what they are: x402 monitors, linters, catalogue crawlers and liveness probes,
- * from the 402s Cloudflare saw from 30 Nov to 2 Dec 2026, plus the phrases such tools use to declare
- * that they never pay. A generic `node` or `curl` stays unknown: it may be anyone, buyers included.
+ * Clients that describe themselves as something other than a buyer: monitors, probes, crawlers,
+ * bots, censuses, surveys, observatories, indexes, health and trust checks, linters, catalogues,
+ * research and measurement tools, or that say outright they do not pay (owner's go, 2026-12-03,
+ * after the first day on Coinbase's Bazaar brought ~45 such clients). What stays "unknown" is
+ * generic clients and browsers (`node`, `Deno`, `axios`, `undici`, `curl`, `python-requests`, a
+ * plain Mozilla string): any of those could be a real buyer's agent or a person.
  */
 const MONITOR_PATTERNS: readonly RegExp[] = [
-  /x402-observer/i,
-  /x402lint/i,
-  /agentprobe/i,
-  /verified-catalog-spotcheck/i,
-  /x402-seller-probe/i,
-  /P0-catalog/i,
-  /x402-bazaar-rank/i,
-  /x402scan/i,
-  /\bnever pays\b/i,
-  /\bunpaid\b/i,
-  /liveness probe/i,
-  /uptime/i,
-  /monitor\b/i,
-  /crawl(er)?\b/i,
+  // Named x402 tools seen calling us.
+  /x402-observer|x402lint|agentprobe|verified-catalog-spotcheck|P0-catalog|x402-bazaar-rank|x402scan|x402station/i,
+  /CoinbaseBazaarDiscovery|402explorer|x402stats/i,
+  // What a client says it is.
+  /probe|prober/i,
+  /bot\b|bot\//i,
+  /crawl/i,
+  /census|survey|observ(er|atory)|research|measurement/i,
+  /monitor|uptime|liveness|health[- ]?check|-health\b/i,
+  /\bindex\b|-index\b|index-/i,
+  /trust|verifier|scan(ner)?\b|lint/i,
+  /catalog|roster|directory|registry|\bETL\b|report\b/i,
+  // What a client says it does not do.
+  /never pays|no payment|\bunpaid\b|read-only/i,
 ];
 
 /** The agent string as stored: printable ASCII only, trimmed, at most 120 characters. */
@@ -55,6 +58,7 @@ export function normaliseAgent(userAgent: string | undefined | null): string {
  * client that declares it never pays. Everything else: "unknown".
  */
 export function classifyAgent(agent: string, via: string): AgentClass {
+  if (agent === "(none)") return "unknown";
   if (via === "touchstone" || /^touchstone-/i.test(agent)) return "us";
   if (MONITOR_PATTERNS.some((p) => p.test(agent))) return "monitor";
   return "unknown";

@@ -18,6 +18,34 @@ describe("classifyAgent", () => {
     expect(classifyAgent(agent, "direct")).toBe(expected);
   });
 
+  it.each([
+    ["x402station/0.1 (+https://x402station.io) uptime-probe", "monitor"],
+    ["alalanet-prober/1.0 (+https://alalanet.com/prober)", "monitor"],
+    ["BrickBlueBot/0.1 (+https://brick.blue/bot?h=mcp.touchstoneassay.com; agentic-web registry)", "monitor"],
+    ["Mozilla/5.0 (compatible; ZeroBot/1.0; +https://zero.xyz/bot)", "monitor"],
+    ["x402-census-probe/2.1 (independent index research)", "monitor"],
+    ["AgenstryBot/0.3.0 (+https://agenstry.com/bot)", "monitor"],
+    ["CoinbaseBazaarDiscovery/1.0 (+https://docs.cdp.coinbase.com/x402)", "monitor"],
+    ["Nitrograph-HealthCheck/1.0 (+https://api.nitrograph.com/bot)", "monitor"],
+    ["MPP32-Health/1.0 (+https://mpp32.org)", "monitor"],
+    ["OCEAN_OBSERVER-002.1/0.2.1 (read-only public temporal market research)", "monitor"],
+    ["TiagScovik-AgentEconomyObservatory/0.1 (+read-only; no payment; contact via repo)", "monitor"],
+    ["x402statsweb/1.0 (+https://x402stats.decredcommunity.org; daily x402 ecosystem survey)", "monitor"],
+    ["agentsvc.io-market-index/1.0 (+https://agentsvc.io/services/service-finder; agents@agentsvc.io)", "monitor"],
+    ["apix402data-network-verifier/5.5", "monitor"],
+    ["ApisTrust/1.0 (+https://apistrust.com)", "monitor"],
+    ["BlockchainIQ-ETL (team@blockchainiq.co) x402-roster", "monitor"],
+    ["Crosspeel/0.1 (+https://crosspeel.com; measurement; contact tom@crosspeel.com)", "monitor"],
+    ["Deno/2.9.8", "unknown"],
+    ["axios/1.20.0", "unknown"],
+    ["undici", "unknown"],
+    ["python-requests/2.32.3", "unknown"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36", "unknown"],
+    ["agentic-router/0.1 (+https://agenticrouter.io)", "unknown"],
+  ])("%s → %s (seen 3 Dec 2026, the first day on Coinbase's Bazaar)", (agent, expected) => {
+    expect(classifyAgent(agent, "direct")).toBe(expected);
+  });
+
   it("anything from Touchstone's own services (the touchstone listing) is us", () => {
     expect(classifyAgent("node", "touchstone")).toBe("us");
   });

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { internalReason } from "../internal.js";
 import { cors } from "hono/cors";
 import { callClaude } from "../anthropic-client.js";
 import {
@@ -127,7 +128,14 @@ app.post("/chat", async (c) => {
     );
   }
 
-  await ensureConversation(c.env.CHAT_DB, sessionId, visitorType, ipHash, now.toISOString());
+  await ensureConversation(
+    c.env.CHAT_DB,
+    sessionId,
+    visitorType,
+    ipHash,
+    now.toISOString(),
+    internalReason(c.req.raw.headers),
+  );
   const answersClosingQuestion = isClosingAnswer(existing);
   await recordMessage(
     c.env.CHAT_DB,

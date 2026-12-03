@@ -177,6 +177,12 @@ class Tally {
   }
 }
 
+/** A listing tag as the tab shows it: no ?via= tag reads "untagged", not "direct" (owner, 2026-12-03). */
+export function viaLabel(via: string | null): string {
+  if (via === null || via === "") return BEFORE_TRACKING;
+  return via === "direct" ? "untagged" : via;
+}
+
 function dayKey(iso: string): string {
   return new Date(iso).toISOString().slice(0, 10);
 }
@@ -207,7 +213,7 @@ export function summarisePayments(rows: readonly PaymentRow[], now: Date = new D
     const atomic = BigInt(r.amount);
     lines.push({
       id: r.id, at: r.at, tool: r.tool, chain: facts.chain, network: r.network, mainnet: facts.mainnet, asset: facts.asset,
-      amount: decimal, amountAtomic: r.amount, payer: r.payer, traffic: r.traffic, via: r.via, reference: r.reference,
+      amount: decimal, amountAtomic: r.amount, payer: r.payer, traffic: r.traffic, via: r.via === null ? null : viaLabel(r.via), reference: r.reference,
       route: r.route, class: classOf(r.traffic), tx: txOf(r.route, r.reference, r.batch_tx),
     });
     if (facts.mainnet) {
@@ -216,7 +222,7 @@ export function summarisePayments(rows: readonly PaymentRow[], now: Date = new D
       mainnetMicro += micro;
       const cls = classOf(r.traffic);
       traffic.add(cls, cls, micro);
-      const listing = r.via && r.via.length > 0 ? r.via : BEFORE_TRACKING;
+      const listing = viaLabel(r.via);
       via.add(listing, listing, micro);
       tool.add(r.tool, r.tool, micro);
       network.add(r.network, facts.chain, micro);
