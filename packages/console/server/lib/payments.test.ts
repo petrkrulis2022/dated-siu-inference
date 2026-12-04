@@ -173,6 +173,7 @@ describe("the class and the chain transaction each payment shows", () => {
     expect(classOf("internal")).toBe("internal");
     expect(classOf("campaign")).toBe("campaign");
     expect(classOf("confirmed")).toBe("sale");
+    expect(classOf("verifier")).toBe("verifier"); // a paid delivery check, never a sale
     expect(classOf("organic")).toBe("unlabelled");
     expect(classOf("")).toBe("unlabelled");
   });

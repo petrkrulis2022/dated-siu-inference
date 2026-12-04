@@ -131,7 +131,7 @@ function moneyText(m: Money): string {
 }
 
 const newMoney = (): Money => ({ atomic: new Map(), unknownNetworks: 0 });
-const TRAFFIC_ORDER = ["sale", "unlabelled", "campaign", "internal"];
+const TRAFFIC_ORDER = ["sale", "unlabelled", "verifier", "campaign", "internal"];
 
 /**
  * The class a payment is reported under (owner's rule, 2026-12-02): a wallet not on wallet_labels is
@@ -139,7 +139,7 @@ const TRAFFIC_ORDER = ["sale", "unlabelled", "campaign", "internal"];
  * a wallet the owner confirmed (label "confirmed") reads as "sale". The same rule as the console.
  */
 export function reportClass(traffic: string): string {
-  if (traffic === "internal" || traffic === "campaign") return traffic;
+  if (traffic === "internal" || traffic === "campaign" || traffic === "verifier") return traffic;
   if (traffic === "confirmed") return "sale";
   return "unlabelled";
 }
@@ -173,6 +173,7 @@ export function buildWeeklyReport(input: {
     const total = newMoney();
     const unlabelledWallets = new Map<string, { via: string; calls: number }>();
     let unlabelledCalls = 0;
+    let verifierCalls = 0;
     for (const row of input.paid) {
       const via = viaLabel(row.via);
       const cls = reportClass(row.traffic);
@@ -189,6 +190,7 @@ export function buildWeeklyReport(input: {
       addMoney(g.money, row.network, row.amount);
       addMoney(total, row.network, row.amount);
       groups.set(key, g);
+      if (cls === "verifier") verifierCalls++;
       if (cls === "unlabelled") {
         unlabelledCalls++;
         const w = unlabelledWallets.get(row.payer.toLowerCase()) ?? { via, calls: 0 };
@@ -210,7 +212,7 @@ export function buildWeeklyReport(input: {
       );
     }
     lines.push(
-      `Total: ${plural(input.paid.length, "paid call")}, ${moneyText(total)}. Unlabelled (to confirm): ${plural(unlabelledCalls, "call")} from ${plural(unlabelledWallets.size, "wallet")}.`,
+      `Total: ${plural(input.paid.length, "paid call")}, ${moneyText(total)}. Unlabelled (to confirm): ${plural(unlabelledCalls, "call")} from ${plural(unlabelledWallets.size, "wallet")}. Paid delivery checks: ${plural(verifierCalls, "call")} (third-party checkers, never sales).`,
     );
     if (unlabelledWallets.size > 0) {
       lines.push("", "Unlabelled paying wallets (not confirmed as outside buyers):");
@@ -287,7 +289,7 @@ export function buildWeeklyReport(input: {
   lines.push(
     "",
     "How to read this:",
-    "- Traffic classes: internal = Touchstone's own wallets; campaign = wallets funded by Touchstone's own allowances or bounties; unlabelled = any other wallet, not yet confirmed as an outside buyer; sale = a buyer the owner confirmed.",
+    "- Traffic classes: internal = Touchstone's own wallets; campaign = wallets funded by Touchstone's own allowances or bounties; verifier = a third-party service that paid once to check delivery (never a sale); unlabelled = any other wallet, not yet confirmed as an outside buyer; sale = a buyer the owner confirmed.",
     '- Listings come from the ?via= tag on the server address: "untagged" = no ?via= tag (crawlers, indexes and anyone calling the plain URL; it does not mean people came to us directly); "touchstone" = Touchstone\'s own services (the chat assistant, health checks); "site" = our own pages; "other" = an unknown tag; "(untracked)" = paid before tags were recorded.',
     "- A 402 is a price shown to a caller that has not paid yet; crawlers and marketplace health checks see them too.",
     `- Free calls and 402s are counted from ${COUNTING_SINCE} on.`,
