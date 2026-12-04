@@ -1,0 +1,19 @@
+{
+  "run_id": "a81f1586-8e74-43a0-bf50-2090768e6d8d",
+  "model_id": "claude-sonnet-5",
+  "task_class": "T2",
+  "instance_id": "T2-04",
+  "seed": 2109904127,
+  "attempt": 1,
+  "usage": {
+    "input": 35903,
+    "output": 22,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 1590,
+  "gate_passed": true,
+  "raw_response_ref": "a81f1586-8e74-43a0-bf50-2090768e6d8d.raw.json",
+  "deviations": [],
+  "service_tier": "standard"
+}

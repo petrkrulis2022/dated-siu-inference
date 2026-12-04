@@ -1,0 +1,39 @@
+{
+  "id": "7a18e62d-2b43-992f-9663-4fa5dae6fe37",
+  "object": "chat.completion",
+  "created": 1796358387,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "B22EA2\nCEF2FC\n217023\n944658",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nFour access codes were found in the document: B22EA2, CEF2FC, 217023, and 944658.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22234,
+    "completion_tokens": 15,
+    "total_tokens": 22553,
+    "prompt_tokens_details": {
+      "text_tokens": 22234,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 304,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 446540000
+  },
+  "system_fingerprint": "fp_5a01849e4c",
+  "service_tier": "default"
+}
