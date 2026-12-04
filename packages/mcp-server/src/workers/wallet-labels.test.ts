@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   WALLET_LABELS,
   WALLET_LABELS_SCHEMA,
+  WALLET_LABELS_V2_MIGRATION,
   labelForPayer,
   trafficSummary,
   walletLabelsSyncSql,
@@ -18,7 +19,7 @@ describe("WALLET_LABELS", () => {
     const seen = new Set<string>();
     for (const w of WALLET_LABELS) {
       expect(w.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
-      expect(["internal", "campaign"]).toContain(w.label);
+      expect(["internal", "campaign", "verifier", "confirmed"]).toContain(w.label);
       expect(w.note.length).toBeGreaterThan(3);
       expect(w.since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(seen.has(w.address.toLowerCase())).toBe(false);
@@ -26,6 +27,27 @@ describe("WALLET_LABELS", () => {
     }
     expect(seen.has(TEST_BUYER.toLowerCase())).toBe(true);
     expect(seen.has(TREASURY.toLowerCase())).toBe(true);
+  });
+
+  it("labels a verifier only with the checker's own words in the note, and confirms no buyer yet", () => {
+    const verifiers = WALLET_LABELS.filter((w) => w.label === "verifier");
+    expect(verifiers.map((w) => w.address.toLowerCase())).toEqual([
+      "0xc9c7b38c0942914fc8ea12063bc92dcd3b581670",
+      "0xa1d1c0cf717402ff3651aa4873ccf96410b01978",
+    ]);
+    for (const w of verifiers) {
+      expect(w.note).toMatch(/agent string '[^']+'/);
+      expect(w.note).toMatch(/not a sale/);
+    }
+    // "confirmed" is only ever given on the owner's word: no wallet carries it yet.
+    expect(WALLET_LABELS.some((w) => w.label === "confirmed")).toBe(false);
+  });
+
+  it("widens the live table to the four labels in one migration that keeps every row and the view", () => {
+    expect(WALLET_LABELS_V2_MIGRATION).toContain("CHECK (label IN ('internal', 'campaign', 'verifier', 'confirmed'))");
+    expect(WALLET_LABELS_V2_MIGRATION).toContain("INSERT INTO wallet_labels_v2 (address, label, note, since) SELECT address, label, note, since FROM wallet_labels;");
+    expect(WALLET_LABELS_V2_MIGRATION).toContain("CREATE VIEW settlements_classified");
+    expect(WALLET_LABELS_SCHEMA).toContain("'verifier', 'confirmed'");
   });
 
   it("lists the wallets that anchor prints on mainnet, so none of them can be mistaken for a buyer", () => {

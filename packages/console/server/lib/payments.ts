@@ -95,10 +95,11 @@ export interface PaymentLine {
  * "confirmed" (wallet_labels' CHECK allows only internal and campaign today, so the first
  * confirmation also widens that constraint). Only "confirmed" reads as "sale".
  */
-export type PaymentClass = "internal" | "campaign" | "sale" | "unlabelled";
+/** "verifier": a third-party pay-once delivery check (owner's rule, 2026-12-03), reported as "paid delivery checks", never a sale. */
+export type PaymentClass = "internal" | "campaign" | "verifier" | "sale" | "unlabelled";
 
 export function classOf(traffic: string): PaymentClass {
-  if (traffic === "internal" || traffic === "campaign") return traffic;
+  if (traffic === "internal" || traffic === "campaign" || traffic === "verifier") return traffic;
   if (traffic === "confirmed") return "sale";
   return "unlabelled";
 }
@@ -139,7 +140,7 @@ const LATEST_LINES = 100;
 const DAYS = 30;
 const MICRO = 6;
 const BEFORE_TRACKING = "(before tracking)";
-const TRAFFIC_ORDER = ["sale", "unlabelled", "campaign", "internal"];
+const TRAFFIC_ORDER = ["sale", "unlabelled", "verifier", "campaign", "internal"];
 
 /** "1000" at 6 decimals -> "0.001000". Undefined unless `atomic` is a whole number of atomic units. */
 export function atomicToDecimal(atomic: string, decimals: number): string | undefined {

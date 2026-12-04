@@ -108,6 +108,7 @@ export function PaymentsPanel(): React.JSX.Element {
   const callsOf = (key: string) => data.mainnet.byTraffic.find((g) => g.key === key)?.calls ?? 0;
   const unlabelled = callsOf("unlabelled");
   const sales = callsOf("sale");
+  const checks = callsOf("verifier");
   const days = data.mainnet.byDay.filter((d) => d.calls > 0).reverse();
 
   return (
@@ -116,8 +117,9 @@ export function PaymentsPanel(): React.JSX.Element {
       <p className="muted">
         Mainnet paid calls, live from the settlement log as of {data.generatedAt.slice(0, 19).replace("T", " ")} UTC.
         Amounts are exact. The class comes from our wallet labels: our own wallets are <code>internal</code>,
-        wallets we fund are <code>campaign</code>, and any other wallet is <code>unlabelled</code> until it is
-        confirmed. Only a confirmed buyer shows as <code>sale</code>.
+        wallets we fund are <code>campaign</code>, third-party services that pay once to check delivery are{" "}
+        <code>verifier</code> (paid delivery checks, never sales), and any other wallet is <code>unlabelled</code> until it
+        is confirmed. Only a confirmed buyer shows as <code>sale</code>.
       </p>
 
       {data.truncated && (
@@ -147,6 +149,10 @@ export function PaymentsPanel(): React.JSX.Element {
         <div className="stat">
           <div className={`value ${sales > 0 ? "ok" : "muted"}`}>{sales}</div>
           <div className="label">Confirmed sales</div>
+        </div>
+        <div className="stat">
+          <div className="value muted">{checks}</div>
+          <div className="label">Paid delivery checks</div>
         </div>
         <div className="stat">
           <div className="value">{data.mainnet.lastAt ? data.mainnet.lastAt.slice(0, 16).replace("T", " ") : "—"}</div>

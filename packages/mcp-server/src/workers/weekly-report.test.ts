@@ -277,6 +277,19 @@ describe("the 402s-by-agent section", () => {
   });
 });
 
+describe("paid delivery checks", () => {
+  it("are their own line, never sales and never unlabelled", () => {
+    const { text } = buildWeeklyReport({
+      start: new Date("2026-11-30T00:00:00Z"),
+      end: new Date("2026-12-07T00:00:00Z"),
+      paid: [paid({ via: "direct", traffic: "verifier", payer: ORGANIC_A }), paid({ via: "direct", traffic: "verifier", payer: ORGANIC_B })],
+      counts: [],
+    });
+    expect(text).toMatch(/untagged\s+verifier\s+2\s+2/);
+    expect(text).toContain("Unlabelled (to confirm): 0 calls from 0 wallets. Paid delivery checks: 2 calls (third-party checkers, never sales).");
+  });
+});
+
 describe("the report's classes", () => {
   it("never says organic: a wallet off the label list is unlabelled until the owner confirms it", () => {
     const { text } = buildWeeklyReport({
