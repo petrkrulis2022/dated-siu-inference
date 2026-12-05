@@ -10,6 +10,7 @@ describe("classifyAgent", () => {
     ["x402-seller-probe/0.1 (+https://probe.x402jp.com)", "monitor"],
     ["Mozilla/5.0 (compatible; P0-catalog/1.0; +https://x402-bazaar-rank.x402-bazaar-rank-worker.workers.dev; unpaid", "monitor"],
     ["touchstone-internal-test", "us"],
+    ["touchstone-reply-check/1.0", "us"],
     ["node", "unknown"],
     ["curl/7.68.0", "unknown"],
     ["(none)", "unknown"],
@@ -44,6 +45,12 @@ describe("classifyAgent", () => {
     ["agentic-router/0.1 (+https://agenticrouter.io)", "unknown"],
   ])("%s → %s (seen 3 Dec 2026, the first day on Coinbase's Bazaar)", (agent, expected) => {
     expect(classifyAgent(agent, "direct")).toBe(expected);
+  });
+
+  it("a third party whose agent merely starts with touchstone- is not us (seen 3-4 Dec 2026)", () => {
+    expect(classifyAgent("touchstone-probe/0.1 (+https://touchstone.neilkpatel.com) quality-review-bot", "direct")).toBe("monitor");
+    expect(classifyAgent("touchstone-buyer/1.0", "direct")).toBe("unknown");
+    expect(classifyAgent("touchstone-internal-test/2 extra", "direct")).toBe("unknown");
   });
 
   it("anything from Touchstone's own services (the touchstone listing) is us", () => {

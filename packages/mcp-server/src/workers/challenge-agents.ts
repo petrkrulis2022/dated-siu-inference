@@ -53,13 +53,20 @@ export function normaliseAgent(userAgent: string | undefined | null): string {
 }
 
 /**
- * "us": Touchstone's own tests (they send `touchstone-internal-test` or another `touchstone-` agent)
- * and Touchstone's own services (the `touchstone` listing tag). "monitor": a known monitor or a
+ * Our own clients' User-Agents, matched whole (2026-12-05): `touchstone-internal-test` and
+ * `touchstone-reply-check/<version>`. A bare `touchstone-` prefix is not enough: on 3 and 4 Dec 2026 a
+ * third party sent `touchstone-probe/0.1 (+https://touchstone.neilkpatel.com) quality-review-bot`.
+ */
+export const OWN_AGENT = /^(touchstone-internal-test|touchstone-reply-check(\/[0-9][0-9.]*)?)$/i;
+
+/**
+ * "us": Touchstone's own tests (they send one of the exact strings in OWN_AGENT) and Touchstone's own
+ * services (the `touchstone` listing tag). "monitor": a known monitor or a
  * client that declares it never pays. Everything else: "unknown".
  */
 export function classifyAgent(agent: string, via: string): AgentClass {
   if (agent === "(none)") return "unknown";
-  if (via === "touchstone" || /^touchstone-/i.test(agent)) return "us";
+  if (via === "touchstone" || OWN_AGENT.test(agent)) return "us";
   if (MONITOR_PATTERNS.some((p) => p.test(agent))) return "monitor";
   return "unknown";
 }
