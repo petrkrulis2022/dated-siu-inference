@@ -1,0 +1,39 @@
+{
+  "id": "6a629dcd-12b7-42e2-ba12-36718ca1cf3f",
+  "object": "chat.completion",
+  "created": 1796431248,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"tracking_id\":\"SH-DBABEE\",\"origin_city\":\"Osaka\",\"destination_city\":\"Cebu\",\"weight_kg\":408,\"status\":\"in_transit\",\"priority\":\"standard\"}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nI found the shipment details in the report. The record is SH-DBABEE from Osaka to Cebu weighing 408 kg with standard priority and in_transit status.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2150,
+    "completion_tokens": 47,
+    "total_tokens": 2463,
+    "prompt_tokens_details": {
+      "text_tokens": 2150,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 266,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 44500000
+  },
+  "system_fingerprint": "fp_5a01849e4c",
+  "service_tier": "default"
+}

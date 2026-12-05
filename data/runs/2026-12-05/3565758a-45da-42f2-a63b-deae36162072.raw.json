@@ -1,0 +1,39 @@
+{
+  "id": "1ccbdc2b-3e3c-43a6-9b86-8f3587154579",
+  "object": "chat.completion",
+  "created": 1796431256,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "1B6719\n54F9F3\n0E0401\n81534B",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nI found four access codes in the document. The eastern annex is 1B6719. The western annex is 54F9F3. The northern annex is 0E0401. The lower annex is 81534B.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22523,
+    "completion_tokens": 19,
+    "total_tokens": 22987,
+    "prompt_tokens_details": {
+      "text_tokens": 22523,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 445,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 461020000
+  },
+  "system_fingerprint": "fp_6df9974d3109903b",
+  "service_tier": "default"
+}
