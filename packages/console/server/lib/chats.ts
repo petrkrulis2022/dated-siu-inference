@@ -15,7 +15,7 @@ export const FUNNEL_DAYS = 30;
 
 export const CHATS_CONVERSATIONS_SQL =
   "SELECT session_id, visitor_type, started_at, last_message_at, message_count, quote_offered, paid_call_followed, " +
-  "closing_asked_at, closing_answered, errors, ended_without_answer, internal, internal_reason " +
+  "closing_asked_at, closing_answered, errors, ended_without_answer, internal, internal_reason, channel " +
   `FROM conversations ORDER BY started_at DESC LIMIT ${CHATS_LIMIT}`;
 
 export const CHATS_MESSAGES_SQL =
@@ -54,6 +54,8 @@ export interface ChatConversation {
   internal: boolean;
   /** Why it is internal: what marked it automatically, or the dated record a hand label rests on. */
   internal_reason: string | null;
+  /** Where it came from (2026-12-06): "widget" (the websites), "mcp" (the ask_touchstone tool) or "rest" (POST /v1/ask). */
+  channel: string;
   messages: ChatMessage[];
 }
 
@@ -135,6 +137,7 @@ export function summariseChats(
       cost_usd: sumDecimals(messages.map((m) => m.cost_usd)),
       internal: num(c.internal) > 0,
       internal_reason: c.internal_reason === null || c.internal_reason === undefined ? null : String(c.internal_reason),
+      channel: str(c.channel) || "widget",
       messages,
     };
   });

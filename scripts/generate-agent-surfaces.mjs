@@ -85,7 +85,7 @@ const block = [
   `| Description, MCP registry (100 characters max) | ${REGISTRY_DESCRIPTION} |`,
   `| Payment networks | ${MAINNET_PAYMENT_NETWORKS.map((n) => `${n.name} \`${n.caip2}\` (${n.asset} \`${short(n.assetAddress)}\`)`).join(", ")}: mainnet |`,
   `| Payment route | ${PAYMENT_ROUTE} |`,
-  `| Prices (USDC) | \`get_index\` free · ${prices} (through Circle Gateway); plain USDC on ${STANDARD_ROUTE.name}: at least $${STANDARD_ROUTE.minimumUsd} a call |`,
+  `| Prices (USDC) | \`get_index\` and \`ask_touchstone\` free · ${prices} (through Circle Gateway); plain USDC on ${STANDARD_ROUTE.name}: at least $${STANDARD_ROUTE.minimumUsd} a call |`,
   `| Not on mainnet yet | ${unavailable} |`,
   `| SIU price | ${SIU_PRICE_RULE} [How it is computed](${SIU_PRICE_DOCS_URL}). |`,
   "",

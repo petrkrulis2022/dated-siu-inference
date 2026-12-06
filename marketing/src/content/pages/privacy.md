@@ -6,7 +6,7 @@ pubDate: 2026-11-28
 
 # Privacy
 
-Last updated 2 December 2026.
+Last updated 6 December 2026.
 
 Touchstone Assay publishes Dated SIU, the daily benchmark price of verified AI work. This page says what our services record when you use them. It describes what the code does today; if that changes, this page changes with it.
 
@@ -38,6 +38,7 @@ The prints site has a chat assistant.
 - **What is stored:** the messages you type, the assistant's replies, the times, a label for the kind of visitor, and a SHA-256 hash of your IP address, used to limit abuse. The raw IP address is not stored.
 - **Who else sees it:** your messages are sent to Anthropic's API so that the assistant can answer.
 - **How long:** raw conversations are deleted 90 days after the last message. A weekly summary of common questions is kept longer.
+- **Questions from AI agents:** the free `ask_touchstone` MCP tool and the `POST /v1/ask` route on mcp.touchstoneassay.com send an agent's question to the same assistant. They are stored, limited and deleted exactly as above, labelled as questions from an agent.
 - **Please don't type anything private into it.**
 
 ## This website

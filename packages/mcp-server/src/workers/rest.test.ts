@@ -12,6 +12,7 @@ import {
 } from "../settlement/reader.js";
 import { createRestApp, type RestDeps, FAVICON_URL } from "./rest.js";
 import type { PaymentInfo } from "./record-call.js";
+import type { AskFn } from "../tools/ask.js";
 
 // ---- fixtures: the same shapes ../tools/get-quote.test.ts builds ----------------------------------
 
@@ -117,6 +118,7 @@ const PAYMENT: PaymentInfo = {
 function harness(
   profile: NetworkProfile = "testnet",
   reader: SettlementReader = new StubSettlementReader(),
+  ask?: AskFn,
 ) {
   const paywallCalls: { name: unknown; arguments: unknown; url: unknown }[] = [];
   const recorded: {
@@ -175,6 +177,7 @@ function harness(
       challenges.push({ tool, profile: profileSeen, siuPriced });
       challengeChannels.push(channel);
     },
+    ...(ask ? { askFor: () => ask } : {}),
   };
   const app = createRestApp(deps);
   const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined };
@@ -576,5 +579,72 @@ describe("cost_per_correct_answer with a payment attached", () => {
     expect(await res.json()).toMatchObject({ charged: false });
     expect(h.paywallCalls).toHaveLength(0);
     expect(h.recorded).toHaveLength(0);
+  });
+});
+
+describe("POST /v1/ask (the free ask_touchstone route)", () => {
+  const answered: AskFn = async (input) => ({
+    status: "answered",
+    answer: `You asked: ${input.question}`,
+    session_id: "0b5c3f0e-1d2a-4c3b-9e8f-7a6b5c4d3e2f",
+  });
+
+  it("is not offered without a backend", async () => {
+    const h = harness();
+    const res = await h.call("/v1/ask", h.post({ question: "Which tool for code?" }));
+    expect(res.status).toBe(503);
+  });
+
+  it("answers free, with no paywall, forwarding the agent's own headers, and records the call", async () => {
+    const seen: Record<string, string | undefined>[] = [];
+    const h = harness("mainnet", new StubSettlementReader(), async (input, headers) => {
+      seen.push(headers);
+      return answered(input, headers);
+    });
+    const res = await h.call("/v1/ask", h.post({ question: "Which tool for code?" }, { "user-agent": "my-buyer-agent/1.0" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      status: "answered",
+      answer: "You asked: Which tool for code?",
+      session_id: "0b5c3f0e-1d2a-4c3b-9e8f-7a6b5c4d3e2f",
+    });
+    expect(seen[0]?.["user-agent"]).toBe("my-buyer-agent/1.0");
+    expect(h.paywallCalls).toEqual([]);
+    expect(h.recorded).toEqual([{ tool: "ask_touchstone", payment: undefined, selfSettled: [] }]);
+  });
+
+  it("refuses a bad question with 400 and a reached limit with 429", async () => {
+    const h = harness("mainnet", new StubSettlementReader(), answered);
+    expect((await h.call("/v1/ask", h.post({ question: "?" }))).status).toBe(400);
+    const limited = harness("mainnet", new StubSettlementReader(), async () => ({ status: "limited", answer: "Today's limit is reached." }));
+    expect((await limited.call("/v1/ask", limited.post({ question: "Which tool for code?" }))).status).toBe(429);
+  });
+});
+
+describe("where an agent gets stuck, it is told it can ask", () => {
+  const ask: AskFn = async () => ({ status: "answered", answer: "ok" });
+
+  it("an unpaid call's 402 keeps its x402 header and says, in the body, how to pay and where to ask", async () => {
+    const h = harness("testnet", new StubSettlementReader(), ask);
+    const res = await h.call("/v1/convert?model=A&input_tokens=10&output_tokens=10");
+    expect(res.status).toBe(402);
+    expect(res.headers.get("PAYMENT-REQUIRED")).toBe("challenge-b64");
+    const body = (await res.json()) as { error: string; help: { ask: string; mcp_tool: string } };
+    expect(body.error).toContain("PAYMENT-REQUIRED");
+    expect(body.help.ask).toContain("POST https://mcp.example/v1/ask");
+  });
+
+  it("without the backend, the 402 body is left as the paywall wrote it", async () => {
+    const h = harness();
+    const res = await h.call("/v1/convert?model=A&input_tokens=10&output_tokens=10");
+    expect(res.status).toBe(402);
+    expect(await res.text()).toBe("{}");
+  });
+
+  it("a refused paid call carries the pointer too", async () => {
+    const h = harness("testnet", new StubSettlementReader(), ask);
+    const res = await h.call("/v1/convert?model=A", h.paid());
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { help?: { mcp_tool: string } }).help?.mcp_tool).toBe("ask_touchstone");
   });
 });

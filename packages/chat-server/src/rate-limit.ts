@@ -14,6 +14,11 @@ const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // a week — well past this widge
 const IP_MAX_NEW_SESSIONS_PER_HOUR = 5;
 const IP_WINDOW_TTL_SECONDS = 60 * 60;
 
+/** Questions an agent's address may ask a day through ask_touchstone and POST /v1/ask (2026-12-06):
+ * room for a real agent's work, not for a monitor that calls every tool on a schedule. */
+export const AGENT_ASKS_PER_IP_PER_DAY = 30;
+const DAY_TTL_SECONDS = 60 * 60 * 26;
+
 interface SessionUsage {
   messageCount: number;
   spentUsd: string;
@@ -54,6 +59,19 @@ export async function checkAndBumpIpNewSessionLimit(
   const current = Number((await kv.get(key)) ?? "0");
   if (current >= IP_MAX_NEW_SESSIONS_PER_HOUR) return { allowed: false };
   await kv.put(key, String(current + 1), { expirationTtl: IP_WINDOW_TTL_SECONDS });
+  return { allowed: true };
+}
+
+/** Counts one agent question against its address's daily limit; refused once the day's limit is reached. */
+export async function checkAndBumpDailyAskLimit(
+  kv: KVNamespace,
+  ipHash: string,
+  now: Date,
+): Promise<{ allowed: boolean }> {
+  const key = `agent-asks:${ipHash}:${now.toISOString().slice(0, 10)}`;
+  const current = Number((await kv.get(key)) ?? "0");
+  if (current >= AGENT_ASKS_PER_IP_PER_DAY) return { allowed: false };
+  await kv.put(key, String(current + 1), { expirationTtl: DAY_TTL_SECONDS });
   return { allowed: true };
 }
 

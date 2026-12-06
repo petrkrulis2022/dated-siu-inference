@@ -1,4 +1,5 @@
 import { DATED_SIU_PHRASE } from "@touchstone/print";
+import { ASK_DESCRIPTION } from "../tools/ask.js";
 import { TOOL_PRICES } from "../paywall.js";
 import { PROFILES, type NetworkProfile, ownLaneNetworks } from "../networks.js";
 import { TASK_CLASSES } from "../tools/get-quote.js";
@@ -290,6 +291,8 @@ export function routeShapes(tool: ToolName): { query: Schema[]; body: Schema; ou
 export function buildOpenApi(options: {
   profile: NetworkProfile;
   origin: string;
+  /** POST /v1/ask, the free ask_touchstone route (../tools/ask.ts), is offered. */
+  ask?: boolean;
 }): OpenApiDocument {
   const { profile, origin } = options;
   const config = PROFILES[profile];
@@ -437,6 +440,47 @@ export function buildOpenApi(options: {
   // x402scan's OpenAPI-first discovery (github.com/Merit-Systems/x402scan, docs/DISCOVERY.md) reads
   // each paid operation's price from `x-payment-info`; it is the same figure as `x-price-usd`, which
   // stays for the readers that already use it.
+  if (options.ask) {
+    paths["/v1/ask"] = {
+      post: {
+        operationId: "askTouchstone",
+        summary: "Ask the Touchstone Assay assistant (free)",
+        description: ASK_DESCRIPTION,
+        requestBody: {
+          required: true,
+          content: jsonContent(
+            object(
+              {
+                question: str("Your question or feedback, 3 to 2000 characters."),
+                session_id: str("The session_id an earlier answer returned, to continue that conversation."),
+              },
+              ["question"],
+            ),
+          ),
+        },
+        security: [],
+        responses: {
+          "200": {
+            description: "The assistant's answer.",
+            content: jsonContent(
+              object(
+                {
+                  status: str("answered, limited, unavailable or invalid."),
+                  answer: str("The answer, in words."),
+                  session_id: str("Pass it back to continue the conversation."),
+                },
+                ["status", "answer"],
+              ),
+            ),
+          },
+          "400": { description: "The question is missing or too long.", content: jsonContent(ERROR_SCHEMA) },
+          "429": { description: "A limit was reached: the answer says which." },
+          "503": { description: "The assistant cannot answer right now." },
+        },
+      },
+    };
+  }
+
   for (const operations of Object.values(paths) as Record<string, Record<string, unknown>>[]) {
     for (const operation of Object.values(operations)) {
       const amount = operation["x-price-usd"];

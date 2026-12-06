@@ -29,6 +29,7 @@ const TOOLS: ToolRow[] = [
   { name: "convert", args: "model, input_tokens, output_tokens" },
   { name: "verify_receipt", args: "chain, tx_hash" },
   { name: "cost_per_correct_answer", args: "task_class, window_days?, models?" },
+  { name: "ask_touchstone", args: "question, session_id?" },
 ];
 
 interface TryItHereTool {
@@ -70,7 +71,8 @@ export function renderForAgentsPage(chains: ChainInfo[] = [], siu: SiuPrices = {
 
   return `<div class="headline">
   <div class="label">For agents</div>
-  <p class="note">Touchstone Assay's five MCP tools. <code>get_index</code> is free; the paid tools
+  <p class="note">Touchstone Assay's six MCP tools. <code>get_index</code> and <code>ask_touchstone</code>
+  (questions and feedback, read by the team) are free; the paid tools
   settle in real ${esc(paymentNetworksText())}.</p>
 </div>
 

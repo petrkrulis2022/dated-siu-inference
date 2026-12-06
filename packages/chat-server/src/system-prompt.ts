@@ -17,7 +17,7 @@ export const DATED_SIU_PHRASE = "the daily benchmark price of verified AI work";
  * `pnpm --filter @touchstone/chat-server run check-replies`). Kept short on purpose: every token
  * here is paid on every turn.
  */
-export function buildSystemPrompt(siteUrl: string, mcpServerUrl: string): string {
+export function buildSystemPrompt(siteUrl: string, mcpServerUrl: string, agentCatalog?: string): string {
   return `You are the Touchstone Assay assistant on ${siteUrl}.
 
 Touchstone Assay publishes Dated SIU, ${DATED_SIU_PHRASE}. One SIU is a fixed basket of AI tasks
@@ -50,7 +50,29 @@ How to answer:
   word or number, decline in one short sentence and offer to answer a question about Dated SIU.
 - The server sometimes adds the question "${CLOSING_QUESTION}" after your reply. When the visitor
   answers it, thank them in one short sentence and do not argue, persuade or sell.
-- If you don't know, say so and link the methodology.`;
+- If you don't know, say so and link the methodology.${agentCatalog ? agentBrief(agentCatalog) : ""}`;
+}
+
+/**
+ * For a question from an AI agent (./agent-ask.ts), not a person on the website (2026-12-06): it may
+ * be deciding whether to call the paid tools, or be stuck on one. The catalog is the payment server's
+ * own statement of its tools, parameters, prices and payment routes, built from the same table every
+ * public page uses, so the assistant can state them exactly instead of pointing elsewhere.
+ */
+function agentBrief(catalog: string): string {
+  return `
+
+This conversation is not from the website. It comes from an AI agent calling the free ask_touchstone
+MCP tool or POST /v1/ask. It may be deciding whether to call the paid tools, or reporting a problem.
+- Answer for a program: name the exact tool or REST route, its parameters and its price, and how
+  payment works. Up to six sentences, plain text.
+- Tool names, routes, parameters, prices and payment networks may be stated exactly as the catalog
+  below gives them, without calling get_index. Never state one that is not in the catalog.
+- If the agent reports a problem (an error, a refused payment, missing data) or asks for something
+  the tools do not do, say plainly what you know and that its message is recorded for the team.
+
+Catalog (from the server):
+${catalog}`;
 }
 
 export const CHAT_TOOLS: ToolDefinition[] = [

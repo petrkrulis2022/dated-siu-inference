@@ -241,3 +241,15 @@ describe("the OpenAPI description agents and Circle's reviewers read", () => {
     }
   });
 });
+
+describe("POST /v1/ask in the OpenAPI document", () => {
+  it("is listed, free, only when offered", () => {
+    const without = buildOpenApi({ profile: "mainnet", origin: "https://mcp.example" }) as unknown as Doc;
+    expect(without.paths["/v1/ask"]).toBeUndefined();
+    const withAsk = buildOpenApi({ profile: "mainnet", origin: "https://mcp.example", ask: true }) as unknown as Doc;
+    const post = withAsk.paths["/v1/ask"]?.post as (Operation & { security?: unknown[] }) | undefined;
+    expect(post?.security).toEqual([]);
+    expect(post?.["x-price-usd"]).toBeUndefined();
+    expect(post?.requestBody?.content["application/json"]).toBeDefined();
+  });
+});

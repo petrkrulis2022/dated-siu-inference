@@ -21,6 +21,7 @@ import { recordChallenge, recordPaidInSession } from "./siu-measures.js";
 import { DAILY_RECONCILE_CRON, reconcileGatewayBatches } from "./reconcile.js";
 import { siuPricedFrom } from "../siu-price-402.js";
 import { createRestApp } from "./rest.js";
+import { askViaChat } from "./ask.js";
 import type { WorkerEnv } from "./worker-env.js";
 import { sendWeeklyReport, type ReportEnv } from "./weekly-report.js";
 
@@ -281,6 +282,8 @@ app.route(
     // REST calls carry no session, so their 402s count toward coverage only.
     recordChallenge: (env, ctx, tool, profile, siuPriced, channel, userAgent) =>
       recordChallenge(env, ctx, tool, profile, siuPriced, undefined, channel, userAgent),
+    // POST /v1/ask, the free ask_touchstone tool over HTTP, when the CHAT binding is configured.
+    askFor: (env, origin) => askViaChat(env.CHAT, origin, "rest"),
   }),
 );
 

@@ -167,7 +167,11 @@ export function ChatsPanel(): React.JSX.Element {
                         <td>
                           {open === c.session_id ? "▾" : "▸"} {time(c.started_at)}
                         </td>
-                        <td title={c.internal_reason ?? undefined}>{c.internal ? `${c.visitor_type} · internal` : c.visitor_type}</td>
+                        <td title={c.internal_reason ?? undefined}>
+                          {c.visitor_type}
+                          {c.channel !== "widget" ? ` · ${c.channel === "mcp" ? "ask_touchstone" : "/v1/ask"}` : ""}
+                          {c.internal ? " · internal" : ""}
+                        </td>
                         <td>{c.messages.length}</td>
                         <td>{c.quote_offered ? "yes" : "—"}</td>
                         <td className="chat-answer">{c.closing_answer ?? (c.closing_asked ? "asked, no answer" : "—")}</td>
