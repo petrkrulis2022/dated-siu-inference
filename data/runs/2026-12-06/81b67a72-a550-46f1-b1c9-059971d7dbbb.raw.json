@@ -1,0 +1,39 @@
+{
+  "id": "a8eb16da-3f5d-93f5-a25b-ce493300436d",
+  "object": "chat.completion",
+  "created": 1796517803,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"tracking_id\":\"SH-FC0D86\",\"origin_city\":\"Osaka\",\"destination_city\":\"Toronto\",\"weight_kg\":410,\"status\":\"delivered\",\"priority\":\"standard\"}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nThe shipment SH-FC0D86 originated in Osaka and is destined for Toronto. It weighs 410 kilograms with standard priority and has been delivered.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2135,
+    "completion_tokens": 44,
+    "total_tokens": 2460,
+    "prompt_tokens_details": {
+      "text_tokens": 2135,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 281,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 44920000
+  },
+  "system_fingerprint": "fp_bf6132bc44",
+  "service_tier": "default"
+}

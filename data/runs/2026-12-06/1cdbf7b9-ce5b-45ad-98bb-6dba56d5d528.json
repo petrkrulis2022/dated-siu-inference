@@ -1,0 +1,19 @@
+{
+  "run_id": "1cdbf7b9-ce5b-45ad-98bb-6dba56d5d528",
+  "model_id": "gemini-3.1-pro-preview",
+  "task_class": "T3",
+  "instance_id": "T3-03",
+  "seed": 2677922899,
+  "attempt": 1,
+  "usage": {
+    "input": 99,
+    "output": 25,
+    "cached_input": 0,
+    "reasoning": 346
+  },
+  "latency_ms": 4553,
+  "gate_passed": true,
+  "raw_response_ref": "1cdbf7b9-ce5b-45ad-98bb-6dba56d5d528.raw.json",
+  "deviations": [],
+  "service_tier": "standard"
+}

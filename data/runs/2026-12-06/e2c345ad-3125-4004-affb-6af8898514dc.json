@@ -1,0 +1,20 @@
+{
+  "run_id": "e2c345ad-3125-4004-affb-6af8898514dc",
+  "model_id": "deepseek-v3.2",
+  "task_class": "T1",
+  "instance_id": "T1-02",
+  "seed": 148433102,
+  "attempt": 1,
+  "usage": {
+    "input": 888,
+    "output": 64,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 1783,
+  "gate_passed": true,
+  "raw_response_ref": "e2c345ad-3125-4004-affb-6af8898514dc.raw.json",
+  "deviations": [],
+  "service_tier": "default",
+  "billed_usd": "0.0002552"
+}

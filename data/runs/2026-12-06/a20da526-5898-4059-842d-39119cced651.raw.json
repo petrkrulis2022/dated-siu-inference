@@ -1,0 +1,73 @@
+{
+  "truncated": {
+    "candidates": [
+      {
+        "content": {
+          "parts": [
+            {
+              "text": "Verify the Codes:**\n    *   Code",
+              "thoughtSignature": "EuEHCt4HAVjVB3vUXKxtTIV7761OhHWYvf+F5vhVrmMFT3slPG7UuVTKY/gzIhiL/w0ayG0b+JnKMBvmcRXD2CbxU2c/c+rf4T21tJCAkjVovB9jGQt1RYaQFu7hZQNA6MmqeeDvkVCjFFSKArUvCWuSddzJGfvIHS5ACbi8Q83DBqP8K9QrF5jbM22KzGZkdnZUfEAo8+RrQOVcupOG5Y0foXhc/uRwIZvRUUAJD0uL6AX5SFRhrPpv74lgmwValdhp143yhqoxPdfHB7Sz/jV3AdQmeNEXLXtFpKLRjrh3u4DjSjzrsitNzKBVw75c05qGNduvDarHQUEiqmrQJQxSRUWePq00gpogFo8H3z7kSlsXUMMfj4pBGQkx0VkMkGJJlQI4AU2D40CEy//7505kv3v0IQBm3GdIqXuT1Akf8tWiPhElYiLtZiuHJx2CAKzhDsv9ZiqofjG2n6XhD3z8hA3gc7lO7i+dg7SYA/J/NoZmDgSSwW4anPoxuxIpCl08xvyfvIUyR7N139BpQ8M3AEbmhzRvUkez3XeEN+35XEbyQy8tnQzzZXKTH96iNcl1Mpn2bSIDKHsEzohcktVhu2RWknVG/hJrTdG5f7DndtjAY731d1X8fDB2s412VAb+MFy7RV41jtLh9o+Fz9aB95yn3AZGCyk/SNqr541gqS/qS9dP91172wuNU6nqG2awDT4V+NxJ5jbA1Hm8tiSDRut0t/77a4agS7Tf4OUnl8y63gjxfUULMfRKXzdfuVmeqoWxvKdAebFDNNpC/MhsOJ71GUjZLTP60rdRwf9Iwmu0TDdsERARLt3p6UCSojtK9Q++pGXZ1KE6/o6y7GPVdX5P1Nkw+YJe8GsxMruJLTC6jDZOUAMiInIe0dwPA4syBP1TsnDcjcgIZVUGwyr5N2gBz0kax5P7uEXtPlbVAOayYWRhAlumgsXTgu20qGhYuDvyNVA3knOg2drDaLr3YfzTHWZDh4CXO3gfBFc8SpcbkjXIcS+2pZnniSxWM8xrOCPcwyGsuCUgj9zj2uAn9+pACyWb00bEICORluiJdrSmvq1bdo4o4mLjzMFGycdl3j3X7adzGggo0CXQlbcZhh1YTHxmlo+AGq8eID+6pZ2RfDyIbCHajZ210zHMcJ2z2Cr4HI4n0WR1OSe5DYMTKTtaVLgLvM+MDoVC4G3uRo9dUENRQ9PrZX8mAo76ILtGlHyPfpVnFPGVLayPcN1wN7zMy9fwfJYmHqM08rrFvvnmFy1F0ZqQ0y3h1IcI3KNZ5H71pEHWz5vN9C0G8JiEAzxDtxyePeRpRu7JqMSklU/J"
+            }
+          ],
+          "role": "model"
+        },
+        "finishReason": "MAX_TOKENS",
+        "index": 0
+      }
+    ],
+    "usageMetadata": {
+      "promptTokenCount": 20534,
+      "candidatesTokenCount": 9,
+      "totalTokenCount": 20786,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 20534
+        }
+      ],
+      "thoughtsTokenCount": 243,
+      "serviceTier": "standard"
+    },
+    "modelVersion": "gemini-3.1-pro-preview",
+    "responseId": "n68Ua8rNFfHOm9cP3J65sQo"
+  },
+  "final": {
+    "candidates": [
+      {
+        "content": {
+          "parts": [
+            {
+              "text": "71DF2B\n53B244\nFA0468\nFB6A44",
+              "thoughtSignature": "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"
+            }
+          ],
+          "role": "model"
+        },
+        "finishReason": "STOP",
+        "index": 0
+      }
+    ],
+    "usageMetadata": {
+      "promptTokenCount": 20534,
+      "candidatesTokenCount": 24,
+      "totalTokenCount": 21089,
+      "cachedContentTokenCount": 18481,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 20534
+        }
+      ],
+      "cacheTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 18481
+        }
+      ],
+      "thoughtsTokenCount": 531,
+      "serviceTier": "standard"
+    },
+    "modelVersion": "gemini-3.1-pro-preview",
+    "responseId": "o68Ua4PBLoHUm9cP7JWhmQY"
+  }
+}

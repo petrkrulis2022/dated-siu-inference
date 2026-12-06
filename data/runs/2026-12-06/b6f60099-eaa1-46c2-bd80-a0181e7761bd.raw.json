@@ -1,0 +1,39 @@
+{
+  "id": "010ab491-8a05-987f-b439-82dd2c157701",
+  "object": "chat.completion",
+  "created": 1796517804,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"tracking_id\": \"SH-274619\",\n  \"origin_city\": \"Marseille\",\n  \"destination_city\": \"Gdansk\",\n  \"weight_kg\": 232,\n  \"status\": \"pending\",\n  \"priority\": \"express\"\n}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nThe report contains shipment SH-274619 from Marseille to Gdansk. It weighs 232 kilograms with express priority and is pending.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2111,
+    "completion_tokens": 61,
+    "total_tokens": 2486,
+    "prompt_tokens_details": {
+      "text_tokens": 2111,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 314,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 47440000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}

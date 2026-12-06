@@ -1,0 +1,39 @@
+{
+  "id": "c7b3b32c-2e12-488c-83a0-62f3079eefe1",
+  "object": "chat.completion",
+  "created": 1796517808,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "79968C\nB72418\n111CFA\nFF50D0",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nI found four access codes so far: 79968C, B72418, 111CFA, and FF50D0. I am checking for additional codes.\n\nI checked the rest of the document. No additional access codes were found.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22272,
+    "completion_tokens": 16,
+    "total_tokens": 22654,
+    "prompt_tokens_details": {
+      "text_tokens": 22272,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 366,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 451080000
+  },
+  "system_fingerprint": "fp_bf6132bc44",
+  "service_tier": "default"
+}
