@@ -388,8 +388,9 @@ how many Gateway payments are still untraced.
 
 **402s by agent string** (`src/workers/challenge-agents.ts`): each 402's User-Agent (trimmed, never
 an IP or wallet) is counted per day in `challenges_by_agent`, classed as `monitor` (known x402
-monitors, linters and crawlers, or clients that say they never pay), `us` (`touchstone-` agents and
-the `touchstone` listing) or `unknown`. The weekly report lists unknown first, so a real buyer who saw
+monitors, linters and crawlers, or clients that say they never pay), `us` (only our own exact agent
+strings, `touchstone-internal-test` and `touchstone-reply-check/<version>`, not any `touchstone-`
+prefix; and the `touchstone` listing) or `unknown`. The weekly report lists unknown first, so a real buyer who saw
 a price and did not pay stands out. Our own tests send `User-Agent: touchstone-internal-test`. One
 more table, created by hand before deploy:
 
