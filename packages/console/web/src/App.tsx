@@ -16,7 +16,8 @@ const TABS = [
   { id: "prints", label: "Prints" },
   { id: "models", label: "Models" },
   { id: "payments", label: "Payments" },
-  { id: "activity", label: "Agent activity" },
+  // The id stays "activity"; the label says what the tab is (owner, 2026-12-06): our own lab and demo agents on a test network.
+  { id: "activity", label: "Testnet escrow" },
   { id: "quoted-vs-paid", label: "Quoted vs paid" },
   { id: "health", label: "Health" },
   { id: "chats", label: "Chats" },
@@ -51,7 +52,7 @@ export function App(): React.JSX.Element {
       {config?.eventsStatus?.status === "explorer_unavailable" && (
         <div className="banner bad">
           Contract events could not be refreshed when this console was built: the explorer did not
-          answer ({config.eventsStatus.reason}). Activity and Quoted vs paid show the events cached
+          answer ({config.eventsStatus.reason}). Testnet escrow and Quoted vs paid show the events cached
           up to block {config.eventsStatus.last_indexed_block.escrow} (escrow) and{" "}
           {config.eventsStatus.last_indexed_block.attestation} (attestation)
           {config.eventsStatus.last_indexed_block.escrow === "0" &&

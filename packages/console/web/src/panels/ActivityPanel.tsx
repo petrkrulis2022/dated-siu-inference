@@ -20,11 +20,16 @@ export function ActivityPanel({ config }: { config: ConfigResponse | null }): Re
 
   return (
     <div className="panel">
-      <h2>Agent activity</h2>
+      <h2>Testnet escrow: lab and demo agents</h2>
       <p className="muted">
-        Reconstructed entirely from <code>TouchstoneEscrow</code>'s on-chain <code>Opened</code>/
-        <code>Settled</code>/<code>Expired</code> events. Run <code>pnpm console:index</code> to
-        refresh from live chain.
+        Our own lab and demo agents trading test USDC through <code>TouchstoneEscrow</code>
+        {config ? ` on ${config.chainName} (${config.chainId})` : ""}, a test network. None of this is
+        a sale: real paid calls are on the Payments tab. The Arc live demo runs on Arc Testnet and is
+        not shown here.
+      </p>
+      <p className="muted">
+        Reconstructed entirely from the contract's on-chain <code>Opened</code>/<code>Settled</code>/
+        <code>Expired</code> events. Run <code>pnpm console:index</code> to refresh from live chain.
       </p>
       {error && <p className="bad">{error}</p>}
       {data && (
