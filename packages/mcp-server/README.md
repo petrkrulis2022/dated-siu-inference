@@ -299,6 +299,7 @@ by the same Worker (`src/workers/rest.ts`); `/mcp` is unchanged.
 | `GET` or `POST /v1/convert` (`model`, `input_tokens`, `output_tokens`) | `convert`                   | $0.001 |
 | `POST /v1/verify-receipt` (`chain`, `tx_hash`, `quote`)                | `verify_receipt`            | $0.01  |
 | `GET` or `POST /v1/cost-per-correct-answer` (`task_class`, `window_days?`, `models?`; `models` comma-separated in a query) | `cost_per_correct_answer` | $0.002 |
+| `POST /v1/ask` (`question`, `session_id?`)                             | `ask_touchstone`            | free   |
 | `GET /openapi.json`                                                    | the OpenAPI 3.1 description | free   |
 
 Same paywall as MCP (same prices, networks, Kite floor, settlement log), and no MCP session is
@@ -316,6 +317,30 @@ needed. Differences worth knowing:
   from the tools' own input shapes (`src/workers/openapi.ts`) and `openapi.test.ts` fails if they drift.
   Cached for 60 seconds so a profile switch shows quickly.
 - The usage and settlement logs do not record which door a call used.
+
+### `ask_touchstone`: questions and feedback from agents (free)
+
+Owner's go, 2026-12-06: AI agents are the likely buyers, and this is how to hear from them. The free
+MCP tool `ask_touchstone` and its HTTP twin `POST /v1/ask` (`{"question": "...", "session_id": "..."}`)
+send an agent's question to the Touchstone Assay chat assistant, which answers from a catalog of this
+server's tools, routes, parameters and prices built from the same table as every public page
+(`src/workers/ask.ts`). The answer comes back with a `session_id`; on MCP, one MCP session is one
+conversation even without it. Conversations land on the console's Chats tab, marked `ask_touchstone`
+or `/v1/ask`, and are kept for 90 days like website chats.
+
+- **How it is wired.** A service binding, `CHAT`, to the chat server's `AgentAsk` entrypoint
+  (`wrangler.jsonc` `services`). An entrypoint has no URL, so only this Worker can reach it, and the
+  agent's User-Agent and IP it forwards are trusted for the limits. No binding: neither the tool nor
+  the route is offered.
+- **Limits and cost.** The website chat's own: 20 messages and $0.05 a conversation, 5 new
+  conversations an hour per address, the shared daily ceiling (`CHAT_DAILY_CEILING_USD`, $3.00), plus
+  30 questions a day per address for agents. A question under 3 characters never reaches the model.
+- **Where an agent gets stuck, it is told.** A REST 402 keeps its x402 header unchanged and carries,
+  in its body (empty before), a sentence on how to pay and a `help` pointer to `POST /v1/ask`; REST
+  error replies carry the same `help`; an MCP tool error ends with "Questions: call ask_touchstone
+  (free)."
+- **Deploying.** The chat server first (it adds the entrypoint and needs migration
+  `0004_conversation_channel.sql`), then this Worker.
 
 ### The standard x402 route (plain USDC, no Gateway deposit)
 

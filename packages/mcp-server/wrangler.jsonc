@@ -23,6 +23,10 @@
   // Streamable HTTP MCP servers on Workers) is Durable-Object-backed even though this service is
   // logically stateless: no state is set or read across calls, but Streamable HTTP's currently
   // recommended `serve()` helper requires the binding regardless. Requires a paid Workers plan.
+  // The chat server's AgentAsk entrypoint (packages/chat-server/src/workers/index.ts): the backend of the
+  // free ask_touchstone tool and POST /v1/ask (src/workers/ask.ts). An entrypoint has no URL, so only
+  // this Worker can reach it. Deploy the chat server first: the entrypoint must exist.
+  "services": [{ "binding": "CHAT", "service": "touchstone-chat", "entrypoint": "AgentAsk" }],
   "durable_objects": {
     "bindings": [{ "name": "TOUCHSTONE_MCP", "class_name": "TouchstoneMcpAgent" }]
   },

@@ -12,6 +12,7 @@ import { channelFrom } from "./channel.js";
 import { withBazaar } from "./bazaar.js";
 import { paymentFrom, type PaymentInfo } from "./record-call.js";
 import { siuPricedFrom } from "../siu-price-402.js";
+import { ASK_INVALID, ASK_TOOL, askHelp, flattenHeaders, parseAskInput, type AskFn } from "../tools/ask.js";
 
 type Paywall = ReturnType<typeof createToolPaywall>;
 
@@ -40,6 +41,8 @@ export interface RestDeps<E> {
     /** The client's User-Agent, for the weekly 402s-by-agent line. */
     userAgent?: string,
   ): void;
+  /** The free ask_touchstone backend for POST /v1/ask (./ask.ts); undefined when not configured. */
+  askFor?(env: E, origin: string): AskFn | undefined;
 }
 
 interface ExecutionContextLike {
@@ -50,7 +53,7 @@ interface ExecutionContextLike {
 const PAYMENT_HEADER = "payment-signature";
 const PAYWALL_TIMEOUT_MS = 25_000;
 
-const INVALID_ARGUMENTS: Record<ToolName, string> = {
+export const INVALID_ARGUMENTS: Record<ToolName, string> = {
   get_index: "get_index takes optional string parameters date and version.",
   get_quote: `get_quote needs task_class (one of ${[...TASK_CLASSES].join(", ")}) and model.`,
   convert: "convert needs model, and input_tokens and output_tokens as non-negative integers.",
@@ -143,9 +146,12 @@ async function serve<E extends object>(
 ): Promise<Response> {
   const profile = await d.profileFor(c.env);
   const config = PROFILES[profile];
+  // Where an agent gets stuck (a refusal, an error, a 402), it is told it can ask, free (../tools/ask.ts).
+  const origin = new URL(c.req.url).origin;
+  const help = d.askFor?.(c.env, origin) ? { help: askHelp(origin) } : {};
 
   const unavailable = config.unavailableTools[tool];
-  if (unavailable) return c.json({ error: unavailable, charged: false }, 501);
+  if (unavailable) return c.json({ error: unavailable, charged: false, ...help }, 501);
 
   const toolDeps = d.toolDepsFor(c.env);
   const selfSettled = config.selfSettled.map((n) => n.network);
@@ -158,20 +164,20 @@ async function serve<E extends object>(
       d.record(c.env, c.executionCtx, tool, undefined, selfSettled, channel);
       return c.json(value as object);
     } catch (err) {
-      return c.json({ error: message(err), charged: false }, 404);
+      return c.json({ error: message(err), charged: false, ...help }, 404);
     }
   }
 
   let precomputed: { value: unknown } | undefined;
   if (c.req.header(PAYMENT_HEADER) !== undefined) {
     if (!toolArgumentsAreValid(tool, args)) {
-      return c.json({ error: INVALID_ARGUMENTS[tool], charged: false }, 400);
+      return c.json({ error: INVALID_ARGUMENTS[tool], charged: false, ...help }, 400);
     }
     if (tool === "get_quote" || tool === "convert" || tool === "cost_per_correct_answer") {
       try {
         precomputed = { value: await runTool(tool, args, toolDeps) };
       } catch (err) {
-        return c.json({ error: message(err), charged: false }, 422);
+        return c.json({ error: message(err), charged: false, ...help }, 422);
       }
     }
   }
@@ -215,6 +221,24 @@ async function serve<E extends object>(
         }
       }
     }
+    // The x402 terms are in the PAYMENT-REQUIRED header; the body, which payment clients ignore, says
+    // so in words for an agent reading the response itself, and where to ask (2026-12-06).
+    if (status === 402 && help.help) {
+      return new Response(
+        JSON.stringify({
+          error: "Payment required: the PAYMENT-REQUIRED header (x402 version 2) lists how to pay for this call.",
+          ...help,
+        }),
+        {
+          status,
+          headers: {
+            ...headers,
+            "content-type": "application/json",
+            "x-touchstone-network-profile": profile,
+          },
+        },
+      );
+    }
     return new Response(challenge?.body ?? "", {
       status,
       headers: { ...headers, "x-touchstone-network-profile": profile },
@@ -231,7 +255,7 @@ async function serve<E extends object>(
     const value = precomputed ? precomputed.value : await runTool(tool, args, toolDeps);
     return c.json(value as object);
   } catch (err) {
-    return c.json({ error: message(err), charged: true }, 422);
+    return c.json({ error: message(err), charged: true, ...help }, 422);
   }
 }
 
@@ -264,13 +288,29 @@ export function createRestApp<E extends object>(d: RestDeps<E>): Hono<{ Bindings
     serve(d, c, "cost_per_correct_answer", await bodyArgs(c)),
   );
 
+  // The free ask_touchstone tool over HTTP (../tools/ask.ts): an agent's question or feedback, answered
+  // by the Touchstone Assay assistant and kept for the team. Not behind the paywall: it has no price.
+  app.post("/v1/ask", async (c) => {
+    const ask = d.askFor?.(c.env, new URL(c.req.url).origin);
+    if (!ask) return c.json({ error: "Questions are not offered on this server." }, 503);
+    const input = parseAskInput(await bodyArgs(c));
+    if (!input) return c.json({ error: ASK_INVALID }, 400);
+    const answer = await ask(input, flattenHeaders(Object.fromEntries(c.req.raw.headers.entries())));
+    d.record(c.env, c.executionCtx, ASK_TOOL, undefined, [], channelFrom(c.req.url));
+    c.header("Cache-Control", "no-store");
+    const status =
+      answer.status === "answered" ? 200 : answer.status === "invalid" ? 400 : answer.status === "limited" ? 429 : 503;
+    return c.json(answer, status);
+  });
+
   // An icon at the API root, which x402 explorers show beside the listing: the prints site's own.
   app.get("/favicon.ico", (c) => c.redirect(FAVICON_URL, 301));
 
   app.get("/openapi.json", async (c) => {
     const profile = await d.profileFor(c.env);
     c.header("Cache-Control", "public, max-age=60");
-    return c.json(buildOpenApi({ profile, origin: new URL(c.req.url).origin }));
+    const origin = new URL(c.req.url).origin;
+    return c.json(buildOpenApi({ profile, origin, ask: Boolean(d.askFor?.(c.env, origin)) }));
   });
 
   return app;

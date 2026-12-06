@@ -64,6 +64,13 @@ export const MCP_TOOLS: McpToolInfo[] = [
     "cost_per_correct_answer",
     "Cost per correct answer, pass rate and latency per model for one task class, over the last 7 printed days; on Touchstone Assay's own benchmark tasks, not yours.",
   ),
+  {
+    name: "ask_touchstone",
+    description:
+      "Ask the Touchstone Assay assistant which tool fits a task, its parameters and price, or how to pay; feedback goes here too, read by the team. Also POST /v1/ask.",
+    priceUsd: "0",
+    free: true,
+  },
 ];
 
 /** One sentence on where payment settles, for pages that state it in prose. */

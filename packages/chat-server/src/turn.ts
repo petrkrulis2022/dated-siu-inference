@@ -20,6 +20,8 @@ export interface TurnDeps {
   fetchIndex(): Promise<unknown>;
   siteUrl: string;
   mcpServerUrl: string;
+  /** Set for a question from an AI agent (./agent-ask.ts): the payment server's catalog of its tools. */
+  agentCatalog?: string;
 }
 
 /**
@@ -62,7 +64,7 @@ export interface TurnResult {
  * Shared by the Worker and by the local reply checks, so both run exactly the same loop.
  */
 export async function runTurn(history: AnthropicMessage[], deps: TurnDeps): Promise<TurnResult> {
-  const system = buildSystemPrompt(deps.siteUrl, deps.mcpServerUrl);
+  const system = buildSystemPrompt(deps.siteUrl, deps.mcpServerUrl, deps.agentCatalog);
   const messages: AnthropicMessage[] = [...history];
   const result: TurnResult = {
     text: "",
@@ -106,7 +108,9 @@ export async function runTurn(history: AnthropicMessage[], deps: TurnDeps): Prom
         toolResults.push({
           type: "tool_result",
           tool_use_id: use.id,
-          content: `${use.name} is a paid MCP tool and cannot run in this chat. Tell the visitor that agents call it on the MCP server ${deps.mcpServerUrl}, listed at ${deps.siteUrl}/for-agents. State no price.`,
+          content: deps.agentCatalog
+            ? `${use.name} is a paid tool and cannot run in this chat. The agent can call it itself, on the MCP server ${deps.mcpServerUrl} or over REST: give its parameters, route and price exactly as the catalog states them.`
+            : `${use.name} is a paid MCP tool and cannot run in this chat. Tell the visitor that agents call it on the MCP server ${deps.mcpServerUrl}, listed at ${deps.siteUrl}/for-agents. State no price.`,
         });
       }
     }

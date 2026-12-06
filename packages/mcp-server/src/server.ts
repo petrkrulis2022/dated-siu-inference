@@ -11,6 +11,7 @@ import {
 import { runTool, type ToolDeps, type ToolName } from "./tools/run.js";
 import { createToolPaywall, type PaywallOptions } from "./paywall.js";
 import { TOOL_INPUT_SHAPES } from "./tools/schemas.js";
+import { ASK_DESCRIPTION, ASK_INPUT_SHAPE, ASK_TOOL, flattenHeaders, type AskFn } from "./tools/ask.js";
 import { StubSettlementReader, type SettlementReader } from "./settlement/reader.js";
 import { defaultDataSource, type PrintDataSource } from "./print-data-source.js";
 
@@ -34,6 +35,11 @@ export interface McpServerOptions {
   dataSource?: PrintDataSource;
   /** Each paid tool's price in mSIU at the latest Commodity print, stated in its description. */
   siuPrices?: Partial<Record<PaidTool, SiuPrice | undefined>>;
+  /**
+   * The free ask_touchstone tool's backend (./tools/ask.ts, ./workers/ask.ts). Absent, the tool is
+   * not registered: only the Worker deployment, with its CHAT binding, offers it.
+   */
+  ask?: AskFn;
 }
 
 /**
@@ -74,11 +80,13 @@ export function createTouchstoneMcpServer(options: McpServerOptions): McpServer 
     attestationPrivateKeyHex: options.attestationPrivateKeyHex,
   };
   const descriptions = toolDescriptions(options.siuPrices);
+  // Where an agent gets stuck, it is told it can ask (the ask_touchstone tool, when offered).
+  const askHint = options.ask ? ` Questions: call ${ASK_TOOL} (free).` : "";
   const handler = (name: ToolName) => async (args: unknown) => {
     try {
       return toolResult(await runTool(name, args, toolDeps));
     } catch (err) {
-      return toolError(err);
+      return toolError(new Error(`${err instanceof Error ? err.message : String(err)}${askHint}`));
     }
   };
 
@@ -126,6 +134,26 @@ export function createTouchstoneMcpServer(options: McpServerOptions): McpServer 
     },
     handler("cost_per_correct_answer"),
   );
+
+  if (options.ask) {
+    const ask = options.ask;
+    server.registerTool(
+      ASK_TOOL,
+      { description: ASK_DESCRIPTION, inputSchema: ASK_INPUT_SHAPE },
+      async (args, extra) => {
+        const answer = await ask(
+          args,
+          flattenHeaders(
+            (extra as { requestInfo?: { headers?: Record<string, string | string[] | undefined> } })
+              .requestInfo?.headers,
+          ),
+        );
+        return answer.status === "invalid"
+          ? { ...toolResult(answer), isError: true }
+          : toolResult(answer);
+      },
+    );
+  }
 
   return server;
 }

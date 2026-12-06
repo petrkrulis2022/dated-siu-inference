@@ -124,3 +124,18 @@ describe("sumDecimals", () => {
     expect(sumDecimals(["0.1", "0.2", null])).toBe("0.3");
   });
 });
+
+describe("where a conversation came from", () => {
+  it("reads the channel, and treats a row without one as the website chat", () => {
+    const r = summariseChats(
+      [conv("tool", { channel: "mcp" }), conv("route", { channel: "rest" }), conv("site")],
+      [],
+    );
+    expect(r.conversations.map((c) => [c.session_id, c.channel])).toEqual([
+      ["tool", "mcp"],
+      ["route", "rest"],
+      ["site", "widget"],
+    ]);
+    expect(CHATS_CONVERSATIONS_SQL).toContain("channel");
+  });
+});

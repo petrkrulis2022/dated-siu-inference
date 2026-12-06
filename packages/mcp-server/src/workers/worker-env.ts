@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import type { ChatAskBinding } from "./ask.js";
 
 /**
  * The bindings this Worker reads beyond the ones `worker-configuration.d.ts` generates from
@@ -36,4 +37,9 @@ export type WorkerEnv = Env & {
    * means the report is skipped.
    */
   REPORT_TO?: string;
+  /**
+   * The chat server's AgentAsk entrypoint, over a service binding (wrangler.jsonc `services`): the
+   * backend of the free ask_touchstone tool and POST /v1/ask (./ask.ts). Absent, neither is offered.
+   */
+  CHAT?: ChatAskBinding;
 };

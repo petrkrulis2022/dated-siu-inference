@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { bumpSessionUsage, checkAndBumpIpNewSessionLimit, checkSessionCap, hashIp } from "./rate-limit.js";
+import {
+  AGENT_ASKS_PER_IP_PER_DAY,
+  bumpSessionUsage,
+  checkAndBumpDailyAskLimit,
+  checkAndBumpIpNewSessionLimit,
+  checkSessionCap,
+  hashIp,
+} from "./rate-limit.js";
 
 /** A real Workers KV `get(key)` returns a raw string; `get(key, "json")` returns it parsed —
  * unlike mcp-server's own fakeKv() (which always JSON-parses), this fake respects that
@@ -71,5 +78,18 @@ describe("hashIp", () => {
 
   it("hashes different IPs to different digests", async () => {
     expect(await hashIp("203.0.113.7")).not.toBe(await hashIp("203.0.113.8"));
+  });
+});
+
+describe("checkAndBumpDailyAskLimit", () => {
+  it("allows an address its daily number of agent questions, then refuses until the next UTC day", async () => {
+    const kv = fakeKv();
+    const day = new Date("2026-12-06T10:00:00Z");
+    for (let i = 0; i < AGENT_ASKS_PER_IP_PER_DAY; i++) {
+      expect((await checkAndBumpDailyAskLimit(kv, "ip-a", day)).allowed).toBe(true);
+    }
+    expect((await checkAndBumpDailyAskLimit(kv, "ip-a", day)).allowed).toBe(false);
+    expect((await checkAndBumpDailyAskLimit(kv, "ip-b", day)).allowed).toBe(true);
+    expect((await checkAndBumpDailyAskLimit(kv, "ip-a", new Date("2026-12-07T00:00:01Z"))).allowed).toBe(true);
   });
 });

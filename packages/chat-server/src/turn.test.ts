@@ -116,3 +116,42 @@ describe("runTurn", () => {
     await expect(runTurn(history, d)).rejects.toThrow(/credit balance/);
   });
 });
+
+describe("runTurn for an AI agent's question (agentCatalog set)", () => {
+  it("gives the model the catalog and lets it state the tools' prices", async () => {
+    const systems: string[] = [];
+    const { d } = deps([text("Call cost_per_correct_answer with task_class T2; it costs $0.002.")]);
+    const inner = d.callClaude;
+    d.callClaude = async (system, messages, tools) => {
+      systems.push(system);
+      return inner(system, messages, tools);
+    };
+    d.agentCatalog = "cost_per_correct_answer: POST /v1/cost-per-correct-answer, $0.002";
+    await runTurn([{ role: "user", content: "Which tool says which model is cheapest for long documents?" }], d);
+    expect(systems[0]).toContain("comes from an AI agent");
+    expect(systems[0]).toContain("cost_per_correct_answer: POST /v1/cost-per-correct-answer, $0.002");
+  });
+
+  it("tells the model the agent can call a paid tool itself, with the catalog's price", async () => {
+    const { d, seen } = deps([toolUse("get_quote"), text("Call get_quote yourself.")]);
+    d.agentCatalog = "get_quote: $0.001";
+    const r = await runTurn(history, d);
+    expect(r.quoteOffered).toBe(true);
+    const toolResult = JSON.stringify(seen[1]);
+    expect(toolResult).toContain("The agent can call it itself");
+    expect(toolResult).not.toContain("State no price");
+  });
+
+  it("a website visitor's brief carries no catalog and still withholds prices", async () => {
+    const systems: string[] = [];
+    const { d, seen } = deps([toolUse("get_quote"), text("Agents call it on the MCP server.")]);
+    const inner = d.callClaude;
+    d.callClaude = async (system, messages, tools) => {
+      systems.push(system);
+      return inner(system, messages, tools);
+    };
+    await runTurn(history, d);
+    expect(systems[0]).not.toContain("comes from an AI agent");
+    expect(JSON.stringify(seen[1])).toContain("State no price");
+  });
+});

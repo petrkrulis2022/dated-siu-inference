@@ -1,3 +1,4 @@
+import type { Channel } from "./agent-ask.js";
 /**
  * D1 query helpers — the analysis layer's storage, designed in from the schema up (see
  * migrations/0001_init.sql). Every write here happens only after a message's content has already
@@ -48,14 +49,16 @@ export async function ensureConversation(
   nowIso: string,
   /** Why this is one of our own tests (./internal.ts), or null for a visitor. Internal chats are kept, hidden, uncounted and never deleted. */
   internalReason: string | null = null,
+  /** Where it came from (./agent-ask.ts): the website widget, the ask_touchstone MCP tool, or POST /v1/ask. */
+  channel: Channel = "widget",
 ): Promise<void> {
   await db
     .prepare(
-      `INSERT INTO conversations (session_id, visitor_type, ip_hash, started_at, last_message_at, message_count, quote_offered, paid_call_followed, ended_without_answer, internal, internal_reason)
-       VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?)
+      `INSERT INTO conversations (session_id, visitor_type, ip_hash, started_at, last_message_at, message_count, quote_offered, paid_call_followed, ended_without_answer, internal, internal_reason, channel)
+       VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?)
        ON CONFLICT(session_id) DO NOTHING`,
     )
-    .bind(sessionId, visitorType, ipHash, nowIso, nowIso, internalReason ? 1 : 0, internalReason)
+    .bind(sessionId, visitorType, ipHash, nowIso, nowIso, internalReason ? 1 : 0, internalReason, channel)
     .run();
 }
 

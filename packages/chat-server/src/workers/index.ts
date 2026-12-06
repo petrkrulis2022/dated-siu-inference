@@ -1,5 +1,13 @@
 import { Hono } from "hono";
-import { internalReason } from "../internal.js";
+import { INTERNAL_HEADER, internalReason } from "../internal.js";
+import { WorkerEntrypoint } from "cloudflare:workers";
+import {
+  AGENT_DAILY_LIMIT_REACHED,
+  AGENT_SESSION_FULL,
+  normaliseAgentAsk,
+  type AgentAskResponse,
+  type Channel,
+} from "../agent-ask.js";
 import { cors } from "hono/cors";
 import { callClaude } from "../anthropic-client.js";
 import {
@@ -31,6 +39,7 @@ import { stripSensitive } from "../pii.js";
 import { callCostUsd, PER_TURN_RESERVATION_USD } from "../pricing.js";
 import {
   bumpSessionUsage,
+  checkAndBumpDailyAskLimit,
   checkAndBumpIpNewSessionLimit,
   checkSessionCap,
   hashIp,
@@ -89,94 +98,124 @@ app.post("/chat", async (c) => {
   ) {
     return c.json({ error: "invalid request" }, 400);
   }
-  const sessionId = body.sessionId;
-  const message = body.message.trim().slice(0, MAX_MESSAGE_LENGTH);
-
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
-  const ipHash = await hashIp(ip);
   const userAgent = c.req.header("User-Agent") ?? null;
   const originOrReferer = c.req.header("Origin") ?? c.req.header("Referer") ?? null;
-  const visitorType = classifyVisitor({
-    userAgent,
-    originOrReferer,
-    expectedOrigin: [c.env.SITE_URL, MAIN_SITE_ORIGIN],
+  const outcome = await chatTurn(c.env, {
+    sessionId: body.sessionId,
+    message: body.message.trim().slice(0, MAX_MESSAGE_LENGTH),
+    visitorType: classifyVisitor({
+      userAgent,
+      originOrReferer,
+      expectedOrigin: [c.env.SITE_URL, MAIN_SITE_ORIGIN],
+    }),
+    ipHash: await hashIp(ip),
+    internalReason: internalReason(c.req.raw.headers),
+    channel: "widget",
   });
+  return c.json(outcome.body, outcome.status);
+});
 
-  const existing = await getConversation(c.env.CHAT_DB, sessionId);
+interface TurnInput {
+  sessionId: string;
+  message: string;
+  visitorType: string;
+  ipHash: string;
+  internalReason: string | null;
+  channel: Channel;
+  /** For an agent's question (../agent-ask.ts): the payment server's catalog of its tools. */
+  agentCatalog?: string;
+}
+
+interface TurnOutcome {
+  status: 200 | 429 | 503;
+  /** Exactly what /chat answers the widget. */
+  body: { reply?: string; error?: string; quoteOffered?: boolean; unavailable?: boolean };
+  kind: "answered" | "limited" | "unavailable";
+}
+
+/**
+ * One turn, for the website widget (/chat) and for agents' questions (AgentAsk below) alike: the
+ * same caps, budget, storage and assistant. Only the brief differs, by the agent catalog.
+ */
+async function chatTurn(env: Env, t: TurnInput): Promise<TurnOutcome> {
+  const agent = t.channel !== "widget";
+  const existing = await getConversation(env.CHAT_DB, t.sessionId);
   const now = new Date();
 
   if (!existing) {
-    const ipCheck = await checkAndBumpIpNewSessionLimit(c.env.CHAT_LIMITS, ipHash, now);
+    const ipCheck = await checkAndBumpIpNewSessionLimit(env.CHAT_LIMITS, t.ipHash, now);
     if (!ipCheck.allowed) {
-      return c.json(
-        {
+      return {
+        status: 429,
+        kind: "limited",
+        body: {
           error: "Too many new conversations from this network in the last hour. Try again later.",
         },
-        429,
-      );
+      };
     }
   }
 
-  const sessionCheck = await checkSessionCap(c.env.CHAT_LIMITS, sessionId);
+  const sessionCheck = await checkSessionCap(env.CHAT_LIMITS, t.sessionId);
   if (!sessionCheck.allowed) {
-    return c.json(
-      {
-        reply:
-          "This conversation has reached its message limit — refresh the page to start a new one.",
+    return {
+      status: 429,
+      kind: "limited",
+      body: {
+        reply: agent
+          ? AGENT_SESSION_FULL
+          : "This conversation has reached its message limit — refresh the page to start a new one.",
       },
-      429,
-    );
+    };
   }
 
   await ensureConversation(
-    c.env.CHAT_DB,
-    sessionId,
-    visitorType,
-    ipHash,
+    env.CHAT_DB,
+    t.sessionId,
+    t.visitorType,
+    t.ipHash,
     now.toISOString(),
-    internalReason(c.req.raw.headers),
+    t.internalReason,
+    t.channel,
   );
   const answersClosingQuestion = isClosingAnswer(existing);
   await recordMessage(
-    c.env.CHAT_DB,
-    sessionId,
+    env.CHAT_DB,
+    t.sessionId,
     "user",
-    stripSensitive(message),
+    stripSensitive(t.message),
     now.toISOString(),
     {
       kind: answersClosingQuestion ? "closing_answer" : "message",
     },
   );
-  if (answersClosingQuestion) await markClosingAnswered(c.env.CHAT_DB, sessionId);
+  if (answersClosingQuestion) await markClosingAnswered(env.CHAT_DB, t.sessionId);
 
-  const budgetStub = c.env.CHAT_BUDGET.get(c.env.CHAT_BUDGET.idFromName(BUDGET_TRACKER_NAME));
+  const budgetStub = env.CHAT_BUDGET.get(env.CHAT_BUDGET.idFromName(BUDGET_TRACKER_NAME));
   const reservation = await budgetStub.reserve(
     PER_TURN_RESERVATION_USD,
-    c.env.CHAT_DAILY_CEILING_USD,
+    env.CHAT_DAILY_CEILING_USD,
   );
 
   if (!reservation.allowed) {
-    const reply = await indexOnlyReply(
-      mcpUrls(c.env),
-      message,
-      "Today's chat budget has been reached.",
-    );
-    await finishTurn(c.env.CHAT_DB, sessionId, reply, {});
-    return c.json({ reply }, 200);
+    const reply = await indexOnlyReply(mcpUrls(env), t.message, "Today's chat budget has been reached.");
+    await finishTurn(env.CHAT_DB, t.sessionId, reply, {});
+    return { status: 200, kind: "limited", body: { reply } };
   }
 
-  const history = await getRecentMessages(c.env.CHAT_DB, sessionId, HISTORY_LIMIT);
+  const history = await getRecentMessages(env.CHAT_DB, t.sessionId, HISTORY_LIMIT);
   let turn;
   try {
     turn = await runTurn(
       history.map((m) => ({ role: m.role, content: m.content })),
       {
         callClaude: (system, messages, tools) =>
-          callClaude(c.env.ANTHROPIC_API_KEY, c.env.CHAT_MODEL, system, messages, tools),
-        fetchIndex: () => fetchLiveIndex(c.env.MCP_SERVER_URL),
-        siteUrl: c.env.SITE_URL,
+          callClaude(env.ANTHROPIC_API_KEY, env.CHAT_MODEL, system, messages, tools),
+        fetchIndex: () => fetchLiveIndex(env.MCP_SERVER_URL),
+        siteUrl: env.SITE_URL,
         // Shown to the visitor: the untagged address (see McpUrls).
-        mcpServerUrl: c.env.MCP_PUBLIC_URL,
+        mcpServerUrl: env.MCP_PUBLIC_URL,
+        ...(t.agentCatalog ? { agentCatalog: t.agentCatalog } : {}),
       },
     );
   } catch (e) {
@@ -188,36 +227,73 @@ app.post("/chat", async (c) => {
     console.error(
       `chat: the model call failed${typeof status === "number" ? ` (HTTP ${status})` : ""}`,
     );
-    const reply = await indexOnlyReply(
-      mcpUrls(c.env),
-      message,
-      "The assistant can't answer right now.",
-    );
-    await finishTurn(c.env.CHAT_DB, sessionId, reply, { error: true });
-    return c.json({ reply, unavailable: true }, 503);
+    const reply = await indexOnlyReply(mcpUrls(env), t.message, "The assistant can't answer right now.");
+    await finishTurn(env.CHAT_DB, t.sessionId, reply, { error: true });
+    return { status: 503, kind: "unavailable", body: { reply, unavailable: true } };
   }
 
   const costUsd = callCostUsd({ input_tokens: turn.inputTokens, output_tokens: turn.outputTokens });
   await budgetStub.reconcile(PER_TURN_RESERVATION_USD, costUsd);
-  await bumpSessionUsage(c.env.CHAT_LIMITS, sessionId, costUsd);
+  await bumpSessionUsage(env.CHAT_LIMITS, t.sessionId, costUsd);
 
   let reply =
     turn.text.trim() ||
     "I wasn't able to put together an answer — try rephrasing, or see the published methodology directly.";
   const askClosing = shouldAskClosingQuestion({
     alreadyAsked: Boolean(existing?.closing_asked_at),
-    visitorMessages: await countVisitorMessages(c.env.CHAT_DB, sessionId),
+    visitorMessages: await countVisitorMessages(env.CHAT_DB, t.sessionId),
     quoteOffered: turn.quoteOffered,
   });
   if (askClosing) reply = withClosingQuestion(reply);
 
-  await finishTurn(c.env.CHAT_DB, sessionId, reply, {
+  await finishTurn(env.CHAT_DB, t.sessionId, reply, {
     quoteOffered: turn.quoteOffered,
     closingAskedAt: askClosing ? new Date().toISOString() : undefined,
     costUsd,
   });
-  return c.json({ reply, quoteOffered: turn.quoteOffered }, 200);
-});
+  return { status: 200, kind: "answered", body: { reply, quoteOffered: turn.quoteOffered } };
+}
+
+/** An agent's question (../agent-ask.ts), as the AgentAsk entrypoint receives it from the payment server. */
+async function agentAsk(env: Env, raw: unknown): Promise<AgentAskResponse> {
+  const parsed = normaliseAgentAsk(raw);
+  if (!parsed.ok) return { status: "invalid", answer: parsed.error };
+  const req = parsed.value;
+  const sessionId = req.session_id ?? crypto.randomUUID();
+  const ipHash = await hashIp(req.client_ip ?? "unknown");
+  const daily = await checkAndBumpDailyAskLimit(env.CHAT_LIMITS, ipHash, new Date());
+  if (!daily.allowed) {
+    return { status: "limited", answer: AGENT_DAILY_LIMIT_REACHED, session_id: sessionId };
+  }
+  const headers = new Headers();
+  if (req.user_agent) headers.set("User-Agent", req.user_agent);
+  if (req.internal_header) headers.set(INTERNAL_HEADER, "1");
+  const outcome = await chatTurn(env, {
+    sessionId,
+    message: req.question,
+    visitorType: "agent",
+    ipHash,
+    internalReason: internalReason(headers),
+    channel: req.channel,
+    agentCatalog: req.catalog,
+  });
+  return {
+    status: outcome.kind,
+    answer: outcome.body.reply ?? outcome.body.error ?? "",
+    session_id: sessionId,
+  };
+}
+
+/**
+ * The private door for agents' questions: the payment server reaches it over a service binding with
+ * this entrypoint named (its wrangler.jsonc `services`). It has no route, so nothing on the internet
+ * can call it, and the User-Agent and IP the payment server forwards can be trusted.
+ */
+export class AgentAsk extends WorkerEntrypoint<Env> {
+  async ask(request: unknown): Promise<AgentAskResponse> {
+    return agentAsk(this.env, request);
+  }
+}
 
 async function finishTurn(
   db: D1Database,
