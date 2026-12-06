@@ -100,7 +100,9 @@ block, cost of production, and a pointer to the raw runs.
 **3. Models.** Per-model exchange rate and spread-to-index over time, plus gate pass/fail history
 — where you'd spot a model that quietly started failing a class or drifted in cost.
 
-**4. Agent activity.** Every escrow lifecycle reconstructed from `TouchstoneEscrow`'s own
+**4. Testnet escrow** (called "Agent activity" until 2026-12-06). Our own lab and demo agents trading test USDC on the
+test network the console is built for; none of it is a sale (real paid calls are on the Payments tab), and the Arc live
+demo, on Arc Testnet, is not shown. Every escrow lifecycle reconstructed from `TouchstoneEscrow`'s own
 `Opened`/`Settled`/`Expired` events: quoteHash, buyer, seller, settler, maxAmount, actualAmount,
 fee, refund, status, block timestamps. Fee is computed off-chain from the settled `actualAmount`
 and the contract's own immutable `feeBps` — there's no fee event. Where a local quote is known
