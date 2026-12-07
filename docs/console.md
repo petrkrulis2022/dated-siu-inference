@@ -8,8 +8,8 @@ page in `site/`, which stays a separate, plainer artefact for outside readers._
 
 ## Hard constraints — read this before anything else
 
-- **Read-only.** (One function reads the live payment log for the Payments tab: see below; it runs a single
-  constant `SELECT`.) This package never imports a write-capable function from any `@touchstone/*`
+- **Read-only.** (One function reads the live payment log for the Payments tab: see below; it runs two
+  constant `SELECT`s.) This package never imports a write-capable function from any `@touchstone/*`
   package — no `signPrintBody`, `signQuote`, `writePrint`, `publishPrint`, no
   `openAndFund`/`settle`/`expire`, no private-key loader. It only ever constructs a viem _public_
   client, never a wallet client. There is no code path that could sign anything or send a
@@ -75,11 +75,14 @@ D1 database the paid tools write on each payment), so it is current without a re
 USDC received, split by who paid (`internal` is our own test wallets, `campaign` is funded by us, only
 `organic` is outside demand), by the listing that brought them (`?via=`), by tool, network and day,
 plus the latest payments with the payer, exact amount and an explorer link. Testnet payments are
-listed apart and never counted in the mainnet figures. Figures: `server/lib/payments.ts`.
+listed apart and never counted in the mainnet figures. Since 2026-12-07 it also lists payments that
+settled without their result being served (the payment server's `undelivered_settlements` table),
+with their status and any refund transaction. Figures: `server/lib/payments.ts`.
 
 It is served by the console's one function, `worker/index.ts` (built to `dist/web/_worker.js`,
 Cloudflare Pages' advanced mode; `_routes.json` sends only `/api/payments` to it, so every other
-file is still served statically). The function is read-only: it can run one constant `SELECT`, and
+file is still served statically). The function is read-only: it can run two constant `SELECT`s (the
+payments, then the undelivered ones, read best-effort so a missing table hides nothing else), and
 nothing in the request reaches the database. It sits behind the same Cloudflare Access login as the
 rest of the console. The database is bound to the production deployment only (Pages project
 settings: D1 binding `SETTLEMENTS`), so a preview deployment answers "not connected". It does not
