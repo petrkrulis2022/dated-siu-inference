@@ -109,6 +109,7 @@ export function PaymentsPanel(): React.JSX.Element {
   const unlabelled = callsOf("unlabelled");
   const sales = callsOf("sale");
   const checks = callsOf("verifier");
+  const notDelivered = (data.undelivered ?? []).filter((u) => u.status === "paid_not_delivered").length;
   const days = data.mainnet.byDay.filter((d) => d.calls > 0).reverse();
 
   return (
@@ -155,6 +156,10 @@ export function PaymentsPanel(): React.JSX.Element {
           <div className="label">Paid delivery checks</div>
         </div>
         <div className="stat">
+          <div className={`value ${notDelivered > 0 ? "warn" : "muted"}`}>{notDelivered}</div>
+          <div className="label">Paid without a result (to refund)</div>
+        </div>
+        <div className="stat">
           <div className="value">{data.mainnet.lastAt ? data.mainnet.lastAt.slice(0, 16).replace("T", " ") : "—"}</div>
           <div className="label">Last payment (UTC)</div>
         </div>
@@ -165,6 +170,44 @@ export function PaymentsPanel(): React.JSX.Element {
       <GroupTable title="Tool" groups={data.mainnet.byTool} firstColumn="Tool" />
       <GroupTable title="Network" groups={data.mainnet.byNetwork} firstColumn="Chain" />
       <GroupTable title="Last 30 days (days with payments)" groups={days} firstColumn="Day (UTC)" />
+
+      {(data.undelivered ?? []).length > 0 && (
+        <>
+          <h3>Paid without a result</h3>
+          <p className="muted">
+            Payments that settled but whose result was not served, because the payment could not be confirmed in time.
+            The payment server re-checks each on the chain every 15 minutes; a refund is recorded by hand.
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Noticed (UTC)</th>
+                <th>Amount</th>
+                <th>Payer</th>
+                <th>Status</th>
+                <th>Transaction</th>
+                <th>Refund</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data.undelivered ?? []).map((u) => (
+                <tr key={u.tx}>
+                  <td>{u.noticedAt.slice(0, 16).replace("T", " ")}</td>
+                  <td>{u.usdc} USDC</td>
+                  <td>
+                    <code>{u.payer}</code>
+                  </td>
+                  <td>{u.status.replace(/_/g, " ")}</td>
+                  <td>
+                    <code>{u.tx}</code>
+                  </td>
+                  <td>{u.refundTx ? <code>{u.refundTx}</code> : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
 
       <h3>Latest payments</h3>
       {data.latest.length === 0 ? (

@@ -365,6 +365,15 @@ Each 402 now also offers plain USDC, listed first:
   (`payment_nonces`, failing closed), and after settlement the receipt is read back from Base: a
   successful USDC transfer from the payer to the treasury. An unconfirmed settlement is not served,
   and the owner is emailed.
+- **A settlement that cannot be confirmed in time** (since 2026-12-07, after a buyer's 0.002 USDC landed
+  but was not seen within the old 15-second wait, so the buyer got no result): the receipt is read from
+  two RPCs in parallel (`BASE_RPC_URL`, then a public backup) for up to 30 seconds, and the paywall's
+  ceiling is 45 seconds on both doors. If it is still unconfirmed, the payment is written to
+  `undelivered_settlements` before the reply goes out, and re-checked on the chain every 15 minutes
+  (`src/workers/undelivered.ts`, cron `*/15 * * * *`): it becomes `paid_not_delivered` (the owner is
+  emailed how to refund) or `not_paid`. A refund is recorded by hand as `refunded` with its
+  transaction; no row is ever deleted. The weekly report and the console's Payments tab show them.
+  Workers Logs are on (`observability`) so the next incident has a visible cause.
 - **Cost guard** (`src/workers/route-guard.ts`): if settling one payment would cost more than half
   the route's $0.002 (Coinbase's fee, or gas in `self` mode), the option is left out of the 402 and
   the owner is emailed, at most once a day. In `self` mode the gas key's balance is also checked,
@@ -377,6 +386,7 @@ Two new tables in `touchstone-settlements`, created by hand before the first dep
 ```bash
 npx wrangler d1 execute touchstone-settlements --remote --command "<PAYMENT_NONCES_SCHEMA>"   # src/payment-guards.ts
 npx wrangler d1 execute touchstone-settlements --remote --command "<SETTLEMENT_COSTS_SCHEMA>" # src/workers/route-guard.ts
+npx wrangler d1 execute touchstone-settlements --remote --command "<UNDELIVERED_SCHEMA>"     # src/workers/undelivered.ts (2026-12-07)
 ```
 
 **Reconciliation, daily at 03:37 UTC** (`src/workers/reconcile.ts`): Gateway settles in batches, so a

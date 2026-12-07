@@ -13,7 +13,7 @@ import { createNodeShim } from "./node-shim.js";
 import { TouchstoneMcpAgent } from "./mcp-agent.js";
 import { githubDataSource } from "./data-source.js";
 import { OnChainSettlementReader } from "../settlement/on-chain.js";
-import { paywallFor, restPaywallFor } from "./paywall-factory.js";
+import { paywallFor, restPaywallFor, settlementRpcUrlsFor } from "./paywall-factory.js";
 import { singleReplyAsJson } from "./json-response.js";
 import { channelFrom, rememberSessionChannel, sessionChannel } from "./channel.js";
 import { paymentFrom, recordCall } from "./record-call.js";
@@ -22,6 +22,8 @@ import { DAILY_RECONCILE_CRON, reconcileGatewayBatches } from "./reconcile.js";
 import { siuPricedFrom } from "../siu-price-402.js";
 import { createRestApp } from "./rest.js";
 import { askViaChat } from "./ask.js";
+import { recheckUndelivered, UNDELIVERED_RECHECK_CRON } from "./undelivered.js";
+import { emailAlerts } from "./route-guard.js";
 import type { WorkerEnv } from "./worker-env.js";
 import { sendWeeklyReport, type ReportEnv } from "./weekly-report.js";
 
@@ -189,7 +191,8 @@ app.post("/mcp", async (c) => {
   await Promise.race([
     settled,
     new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("paywall timed out")), 25_000),
+      // Room for the facilitator's verify and settle plus the 30-second receipt wait (../payment-guards.ts).
+      setTimeout(() => reject(new Error("paywall timed out")), 45_000),
     ),
   ]);
   console.log(
@@ -295,6 +298,21 @@ export default {
   async scheduled(controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
     if (controller.cron === DAILY_RECONCILE_CRON) {
       ctx.waitUntil(reconcileGatewayBatches(env.SETTLEMENTS as never).then(() => undefined));
+      return;
+    }
+    // Every 15 minutes: payments that settled but were not served, looked at again (./undelivered.ts).
+    if (controller.cron === UNDELIVERED_RECHECK_CRON) {
+      if (!env.SETTLEMENTS) return;
+      const alerts = emailAlerts({
+        REPORT_EMAIL: env.REPORT_EMAIL as never,
+        REPORT_TO: env.REPORT_TO,
+        kv: env.PRINTS_CACHE,
+      });
+      ctx.waitUntil(
+        recheckUndelivered(env.SETTLEMENTS as never, (network) => settlementRpcUrlsFor(network, env), alerts).then(
+          () => undefined,
+        ),
+      );
       return;
     }
     ctx.waitUntil(sendWeeklyReport(env as unknown as ReportEnv).then(() => undefined));

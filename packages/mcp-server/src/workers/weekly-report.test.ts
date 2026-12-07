@@ -9,6 +9,7 @@ import {
   type CountRow,
   type PaidRow,
   AGENT_ROWS_SQL,
+  UNDELIVERED_COUNT_SQL,
   UNRECONCILED_COUNT_SQL,
   reclassAgents,
   viaLabel,
@@ -197,6 +198,7 @@ describe("sendWeeklyReport", () => {
     expect(f.queries).toEqual([
       { sql: PAID_ROWS_SQL, args: ["2026-11-23T00:00:00.000Z", "2026-11-30T00:00:00.000Z"] },
       { sql: COUNT_ROWS_SQL, args: ["2026-11-23", "2026-11-30"] },
+      { sql: UNDELIVERED_COUNT_SQL, args: [] },
       { sql: AGENT_ROWS_SQL, args: ["2026-11-23", "2026-11-30"] },
       { sql: UNRECONCILED_COUNT_SQL, args: [] },
     ]);
@@ -326,5 +328,21 @@ describe("agent strings in the report", () => {
     expect(viaLabel("")).toBe("untagged");
     expect(viaLabel(null)).toBe("(untracked)");
     expect(viaLabel("registry")).toBe("registry");
+  });
+});
+
+describe("payments settled without a result (2026-12-07)", () => {
+  it("get their own line, by status, and none when there are none", async () => {
+    const { buildWeeklyReport } = await import("./weekly-report.js");
+    const base = { start: new Date("2026-12-07T00:00:00Z"), end: new Date("2026-12-14T00:00:00Z"), paid: [], counts: [] };
+    const withRows = buildWeeklyReport({
+      ...base,
+      undelivered: [
+        { status: "refunded", n: 1 },
+        { status: "unconfirmed", n: 1 },
+      ],
+    } as never);
+    expect(withRows.text).toContain("Paid without a result (all time): 1 payment, 1 refunded, 0 not yet refunded. Still being re-checked: 1. Not paid after all: 0.");
+    expect(buildWeeklyReport({ ...base, undelivered: [] } as never).text).not.toContain("Paid without a result");
   });
 });

@@ -7,7 +7,7 @@ import {
   sumUsd,
 } from "../server/lib/chat-digest.js";
 import { CALLS_FUNNEL_SQL, CHATS_CONVERSATIONS_SQL, CHATS_MESSAGES_SQL } from "../server/lib/chats.js";
-import { PAYMENTS_SQL, type PaymentRow } from "../server/lib/payments.js";
+import { PAYMENTS_SQL, UNDELIVERED_SQL, type PaymentRow } from "../server/lib/payments.js";
 import worker from "./index.js";
 
 const ROW: PaymentRow = {
@@ -49,11 +49,11 @@ describe("the console's Payments function", () => {
     expect(body.latest[0]!.payer).toBe(ROW.payer);
   });
 
-  it("runs exactly one fixed SELECT and nothing the request says reaches the database", async () => {
+  it("runs exactly two fixed SELECTs and nothing the request says reaches the database", async () => {
     const { env, prepared } = fakeEnv();
     await call("/api/payments?tool=x%27%3B%20DROP%20TABLE%20settlements&limit=999999", env);
-    expect(prepared).toEqual([PAYMENTS_SQL]);
-    expect(prepared[0]).toMatch(/^SELECT /);
+    expect(prepared).toEqual([PAYMENTS_SQL, UNDELIVERED_SQL]);
+    for (const sql of prepared) expect(sql).toMatch(/^SELECT /);
   });
 
   it("refuses anything but GET, without touching the database", async () => {

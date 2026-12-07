@@ -186,3 +186,18 @@ describe("the class and the chain transaction each payment shows", () => {
     expect(txOf("self-settled", "not-a-hash", null)).toBeNull();
   });
 });
+
+describe("payments settled without a result (2026-12-07)", () => {
+  it("are listed with their amount in USDC and their status, newest first as read", async () => {
+    const { summarisePayments: summarise } = await import("./payments.js");
+    const r = summarise([], new Date("2026-12-07T09:00:00Z"), [
+      { tx: "0xb85b", network: "eip155:8453", payer: "0xaa34", amount: "2000", status: "refunded", noticed_at: "2026-12-07T00:45:40.000Z", refund_tx: "0xrefund" },
+      { tx: "0xc0de", network: "eip155:8453", payer: "0xbb", amount: "2000", status: "unconfirmed", noticed_at: "2026-12-06T10:00:00.000Z", refund_tx: null },
+    ]);
+    expect(r.undelivered).toEqual([
+      { tx: "0xb85b", network: "eip155:8453", payer: "0xaa34", usdc: "0.002000", status: "refunded", noticedAt: "2026-12-07T00:45:40.000Z", refundTx: "0xrefund" },
+      { tx: "0xc0de", network: "eip155:8453", payer: "0xbb", usdc: "0.002000", status: "unconfirmed", noticedAt: "2026-12-06T10:00:00.000Z", refundTx: null },
+    ]);
+    expect(summarise([]).undelivered).toEqual([]);
+  });
+});

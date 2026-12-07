@@ -466,7 +466,7 @@ describe("a tool the profile holds back", () => {
 });
 
 describe("a payment service that does not answer", () => {
-  it("gives up after 25 seconds with a 504 that says nothing was delivered", async () => {
+  it("gives up after 45 seconds (room for the 30-second receipt wait) with a 504 that says nothing was delivered", async () => {
     vi.useFakeTimers();
     const recorded: string[] = [];
     const hung = (() => undefined) as unknown as ReturnType<typeof createToolPaywall>;
@@ -486,7 +486,7 @@ describe("a payment service that does not answer", () => {
       waitUntil: () => undefined,
       passThroughOnException: () => undefined,
     } as never);
-    await vi.advanceTimersByTimeAsync(25_000);
+    await vi.advanceTimersByTimeAsync(45_000);
     const res = await pending;
     expect(res.status).toBe(504);
     expect(await res.json()).toMatchObject({

@@ -169,3 +169,17 @@ describe("the standard x402 route", () => {
     expect(skipped).toEqual(["eip155:8453"]);
   });
 });
+
+describe("settlementRpcUrls (2026-12-07)", () => {
+  it("reads a Base settlement back from BASE_RPC_URL and a public backup, and Base Sepolia from its own pair", async () => {
+    const { settlementRpcUrls, settlementRpcUrlsFor } = await import("./paywall-factory.js");
+    const { BASE_MAINNET_USDC, BASE_SEPOLIA_USDC } = await import("../self-settled.js");
+    expect(settlementRpcUrls(BASE_MAINNET_USDC, { BASE_RPC_URL: "https://mainnet.base.org" })).toEqual([
+      "https://mainnet.base.org",
+      "https://base-rpc.publicnode.com",
+    ]);
+    expect(settlementRpcUrls(BASE_SEPOLIA_USDC, {})).toEqual(["https://sepolia.base.org", "https://base-sepolia-rpc.publicnode.com"]);
+    expect(settlementRpcUrlsFor("eip155:8453", {})).toEqual(["https://mainnet.base.org", "https://base-rpc.publicnode.com"]);
+    expect(settlementRpcUrlsFor("eip155:1", {})).toEqual([]);
+  });
+});

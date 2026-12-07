@@ -35,6 +35,10 @@ export const COUNT_ROWS_SQL =
 export const AGENT_ROWS_SQL =
   "SELECT agent_class, agent, SUM(calls) AS calls FROM challenges_by_agent WHERE day >= ?1 AND day < ?2 GROUP BY agent_class, agent";
 /** Gateway payments whose settlement batch transaction is still unknown (./reconcile.ts fills them). */
+/** Payments that settled without their result being served, by status (./undelivered.ts); all time, never deleted. */
+export const UNDELIVERED_COUNT_SQL =
+  "SELECT status, COUNT(*) AS n FROM undelivered_settlements GROUP BY status";
+
 export const UNRECONCILED_COUNT_SQL =
   "SELECT COUNT(*) AS n FROM settlements WHERE route = 'gateway-batched' AND (batch_tx IS NULL OR batch_tx = '')";
 
@@ -153,6 +157,8 @@ export function buildWeeklyReport(input: {
   agents?: readonly AgentRow[];
   /** Gateway payments not yet traced to a chain transaction; undefined when unknown. */
   unreconciled?: number;
+  /** Payments settled without a result, by status (./undelivered.ts); absent when the table could not be read. */
+  undelivered?: { status: string; n: number }[];
 }): { subject: string; text: string } {
   const lastDay = isoDay(new Date(input.end.getTime() - DAY_MS));
   const subject = `Touchstone: calls by listing, week of ${isoDay(input.start)}`;
@@ -277,6 +283,17 @@ export function buildWeeklyReport(input: {
     }
   }
 
+  const undelivered = new Map((input.undelivered ?? []).map((r) => [r.status, Number(r.n)]));
+  if (undelivered.size > 0) {
+    const count = (status: string) => undelivered.get(status) ?? 0;
+    lines.push(
+      "",
+      `Paid without a result (all time): ${plural(count("paid_not_delivered") + count("refunded"), "payment")}, ` +
+        `${count("refunded")} refunded, ${count("paid_not_delivered")} not yet refunded. ` +
+        `Still being re-checked: ${count("unconfirmed")}. Not paid after all: ${count("not_paid")}.`,
+    );
+  }
+
   if (input.unreconciled !== undefined) {
     lines.push(
       "",
@@ -350,6 +367,14 @@ export async function sendWeeklyReport(
   // The agent counts and the reconciliation count are extras: a failure leaves them out, never the report.
   let agents: AgentRow[] | undefined;
   let unreconciled: number | undefined;
+  let undeliveredRows: { status: string; n: number }[] | undefined;
+  try {
+    undeliveredRows = (
+      await env.SETTLEMENTS.prepare(UNDELIVERED_COUNT_SQL).bind().all<{ status: string; n: number }>()
+    ).results;
+  } catch {
+    undeliveredRows = undefined;
+  }
   try {
     agents = (
       await env.SETTLEMENTS.prepare(AGENT_ROWS_SQL).bind(isoDay(start), isoDay(end)).all<AgentRow>()
@@ -364,7 +389,15 @@ export async function sendWeeklyReport(
     unreconciled = undefined;
   }
 
-  const { subject, text } = buildWeeklyReport({ start, end, paid, counts, agents, unreconciled });
+  const { subject, text } = buildWeeklyReport({
+    start,
+    end,
+    paid,
+    counts,
+    agents,
+    unreconciled,
+    undelivered: undeliveredRows,
+  });
   try {
     const { messageId } = await env.REPORT_EMAIL.send({
       to: env.REPORT_TO,
