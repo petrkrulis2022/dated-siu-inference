@@ -1,0 +1,39 @@
+{
+  "id": "6175fe6d-6241-96ba-9502-ce793dacea95",
+  "object": "chat.completion",
+  "created": 1796605014,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "```javascript\nexport function filterAboveThreshold(nums, threshold) {\n  return nums.filter((n) => n > threshold);\n}\n```",
+        "reasoning_content": "I need to write a JavaScript function that filters an array of numbers to return only those strictly greater than the threshold, preserving their original order.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1325,
+    "completion_tokens": 28,
+    "total_tokens": 1558,
+    "prompt_tokens_details": {
+      "text_tokens": 1325,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 205,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 23200000
+  },
+  "system_fingerprint": "fp_5a01849e4c",
+  "service_tier": "default"
+}

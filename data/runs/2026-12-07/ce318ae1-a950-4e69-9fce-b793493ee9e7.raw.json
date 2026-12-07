@@ -1,0 +1,39 @@
+{
+  "id": "f2fe3f3a-2ff8-9cdd-b097-35813aebc217",
+  "object": "chat.completion",
+  "created": 1796605012,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "E9FF09\nC44425\n9D7786\n9E221F",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nI found four access codes in the document: E9FF09, C44425, 9D7786, and 9E221F.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22224,
+    "completion_tokens": 18,
+    "total_tokens": 22701,
+    "prompt_tokens_details": {
+      "text_tokens": 22224,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 459,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 455820000
+  },
+  "system_fingerprint": "fp_5a01849e4c",
+  "service_tier": "default"
+}

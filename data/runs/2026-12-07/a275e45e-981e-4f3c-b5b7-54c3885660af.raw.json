@@ -1,0 +1,39 @@
+{
+  "id": "2f720908-aed4-9d5c-aed1-07cfcc4b28b6",
+  "object": "chat.completion",
+  "created": 1796605014,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "89F605\nFC4FE6\nB265C6\n07E09D",
+        "reasoning_content": "I am scanning the archive log for access codes. I will list each one in order.\n\nI found four access codes so far: 89F605, FC4FE6, B265C6, and 07E09D. I am checking for more.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22698,
+    "completion_tokens": 18,
+    "total_tokens": 23061,
+    "prompt_tokens_details": {
+      "text_tokens": 22698,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 345,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 458460000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}
