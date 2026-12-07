@@ -1,6 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { createPublicClient, http, type Hex } from "viem";
 import { latestPriceSnapshotFile, loadPriceSnapshot, loadReconciledPrintIds } from "@touchstone/print";
 import { loadConfig, resolveVerifyOptions } from "../server/config.js";
 import { loadCache, writeCache } from "../server/indexer/cache.js";
@@ -12,6 +11,7 @@ import { loadLifecycles } from "../server/lib/load-activity.js";
 import { computeActivityAggregates } from "../server/lib/escrow-lifecycle.js";
 import { computeQuotedVsPaid } from "../server/lib/quoted-vs-paid.js";
 import { computeHealthReport } from "../server/lib/health-checks.js";
+import { readGasBalances } from "../server/lib/gas-wallets.js";
 import { loadRunRecords } from "@touchstone/print";
 
 /**
@@ -24,7 +24,7 @@ import { loadRunRecords } from "@touchstone/print";
  * frontend already fetches (web/src/lib/api.ts's getJson calls `/api${path}`), so the React
  * frontend needs zero changes.
  *
- * Trade-off, stated rather than hidden: the "verified" badges and the publisher's ETH balance
+ * Trade-off, stated rather than hidden: the "verified" badges and the gas balances
  * become as-of-this-build, not live-per-page-load. Given prints publish on a schedule and each
  * publish redeploys this site, that's a reasonable trade for a fully static, Function-free
  * deploy — but it is a real behaviour change from the live dev-time console.
@@ -161,15 +161,11 @@ async function main(): Promise<void> {
 
   const snapshotFile = await latestPriceSnapshotFile("openrouter").catch(() => null);
   const latestPriceSnapshot = snapshotFile ? await loadPriceSnapshot(snapshotFile) : null;
-  let publisherEthBalanceWei = "0";
-  if (config.publisherAddress) {
-    const client = createPublicClient({ transport: http(config.rpcUrl) });
-    const balance = await client.getBalance({ address: config.publisherAddress as Hex });
-    publisherEthBalanceWei = balance.toString();
-  }
+  // One balance per chain; a chain that does not answer is shown as unreadable, never fails the build.
+  const gasBalances = await readGasBalances(process.env);
   await writeJson(
     "health",
-    computeHealthReport({ prints, latestPriceSnapshot, publisherEthBalanceWei, reconciledPrintIds }),
+    computeHealthReport({ prints, latestPriceSnapshot, gasBalances, reconciledPrintIds }),
   );
 
   console.log(`[build-static-api] wrote static API for ${prints.length} print(s) -> ${OUT_DIR}`);

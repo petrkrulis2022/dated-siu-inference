@@ -29,7 +29,6 @@ export interface ConsoleConfig {
   escrowDeployBlock: bigint;
   attestationAddress: string;
   attestationDeployBlock: bigint;
-  publisherAddress: string | null;
   printsDir: string;
   runsDirRoot: string;
   registryDir: string;
@@ -83,7 +82,6 @@ export function loadConfig(): ConsoleConfig {
     escrowDeployBlock: BigInt(escrowBlock),
     attestationAddress: deployment.contracts.TouchstoneAttestation.address,
     attestationDeployBlock: BigInt(attestationBlock),
-    publisherAddress: process.env.TOUCHSTONE_PUBLISHER_ADDRESS ?? null,
     printsDir: resolve(repoRoot(), "data/prints"),
     runsDirRoot: resolve(repoRoot(), "data/runs"),
     registryDir: resolve(repoRoot(), "data/registry"),

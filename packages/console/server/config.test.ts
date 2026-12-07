@@ -45,7 +45,6 @@ const FAKE_DEFAULT_CONFIG: ConsoleConfig = {
   escrowDeployBlock: 0n,
   attestationAddress: "0xDefaultChainAttestation",
   attestationDeployBlock: 0n,
-  publisherAddress: null,
   printsDir: "/tmp/prints",
   runsDirRoot: "/tmp/runs",
   registryDir: "/tmp/registry",

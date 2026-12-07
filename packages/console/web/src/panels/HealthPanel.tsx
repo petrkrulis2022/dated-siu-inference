@@ -2,9 +2,15 @@ import { useEffect, useState } from "react";
 import { api, type ConfigResponse, type HealthResponse } from "../lib/api.js";
 import { ExplorerLink } from "../components/ExplorerLink.js";
 
-function weiToEth(wei: string): string {
-  const asNumber = Number(wei) / 1e18;
-  return asNumber.toFixed(5);
+/** Shortens a decimal string to at most `dp` decimals without going through a float. */
+function shortDecimal(value: string, dp = 6): string {
+  const [whole, frac = ""] = value.split(".");
+  const kept = frac.slice(0, dp).replace(/0+$/, "");
+  return kept ? `${whole}.${kept}` : whole!;
+}
+
+function shortAddress(address: string): string {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
 export function HealthPanel({ config }: { config: ConfigResponse | null }): React.JSX.Element {
@@ -21,7 +27,7 @@ export function HealthPanel({ config }: { config: ConfigResponse | null }): Reac
   if (error) return <div className="panel bad">{error}</div>;
   if (!data) return <div className="panel muted">Loading…</div>;
 
-  const lowGas = Number(data.publisherEthBalanceWei) < 1e16; // < 0.01 ETH
+  const stale = data.staleProvisionalPrints.length;
 
   return (
     <div className="panel">
@@ -29,16 +35,46 @@ export function HealthPanel({ config }: { config: ConfigResponse | null }): Reac
 
       <div className="stat-row">
         <div className="stat">
-          <div className={`value ${lowGas ? "bad" : "ok"}`}>
-            {weiToEth(data.publisherEthBalanceWei)} ETH
-          </div>
-          <div className="label">Publisher gas balance</div>
-        </div>
-        <div className="stat">
           <div className="value">{data.latestPrint?.print_id ?? "—"}</div>
           <div className="label">Latest print</div>
         </div>
       </div>
+
+      <h3>Gas for anchoring</h3>
+      {data.gasBalances.length === 0 ? (
+        <p className="empty">No balances were read.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Chain</th>
+              <th>Paid by</th>
+              <th>Balance</th>
+              <th>Needs at least</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.gasBalances.map((g) => (
+              <tr key={g.chain}>
+                <td>
+                  {g.chainLabel}
+                  <div className="muted">{g.note}</div>
+                </td>
+                <td title={g.address}>
+                  {g.role} {shortAddress(g.address)}
+                </td>
+                <td className={g.balance === null ? "muted" : g.low ? "bad" : "ok"}>
+                  {g.balance === null ? "could not read" : `${shortDecimal(g.balance)} ${g.symbol}`}
+                </td>
+                <td>{g.minBalance === null ? "—" : `${g.minBalance} ${g.symbol}`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="muted">
+        As of the last console build (every daily print rebuilds it), not live.
+      </p>
 
       <h3>Gate failures in latest print</h3>
       {data.gateFailuresInLatestPrint.length === 0 ? (
@@ -73,35 +109,74 @@ export function HealthPanel({ config }: { config: ConfigResponse | null }): Reac
           : "No price snapshot found."}
       </p>
 
-      <h3>Unanchored prints</h3>
-      {data.unanchoredPrints.length === 0 ? (
-        <p className="empty">None.</p>
+      <h3>Anchors per chain</h3>
+      {data.anchorChains.length === 0 ? (
+        <p className="empty">No anchors recorded.</p>
       ) : (
-        <ul>
-          {data.unanchoredPrints.map((p) => (
-            <li key={p.print_id} className="bad">
-              {p.print_id} ({p.date}) — {p.anchorStatus}
-            </li>
-          ))}
-        </ul>
+        <table>
+          <thead>
+            <tr>
+              <th>Chain</th>
+              <th>Prints anchored</th>
+              <th>First</th>
+              <th>Latest</th>
+              <th>Missing</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.anchorChains.map((c) => (
+              <tr key={c.chain}>
+                <td>{c.chainLabel}</td>
+                <td>{c.anchoredCount}</td>
+                <td>{c.firstAnchored ?? "—"}</td>
+                <td>{c.latestAnchored ?? "—"}</td>
+                <td className={c.missingCount > 0 ? "bad" : "ok"}>{c.missingCount}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {data.unanchoredPrints.length === 0 ? (
+        <p className="ok">No missing anchors.</p>
+      ) : (
+        <details>
+          <summary className="bad">{data.unanchoredPrints.length} missing anchor(s)</summary>
+          <ul>
+            {data.unanchoredPrints.map((p) => (
+              <li key={`${p.print_id}-${p.chain}`} className="bad">
+                {p.print_id} — {p.chainLabel}: {p.anchorStatus}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
-      <h3>Provisional past the reconciliation window</h3>
-      {data.staleProvisionalPrints.length === 0 ? (
-        <p className="empty">None.</p>
-      ) : (
-        <ul>
-          {data.staleProvisionalPrints.map((p) => (
-            <li key={p.print_id} className="warn">
-              {p.print_id} — {p.daysSincePublished} days provisional
-            </li>
-          ))}
-        </ul>
+      <h3>Reconciliation</h3>
+      <p className={stale > 0 ? "warn" : "ok"}>
+        {data.reconciledPrintCount === 0
+          ? `No print has been reconciled against provider invoices yet. ${stale} print(s) are older than the ${data.reconciliationWindowDays}-day window.`
+          : `${data.reconciledPrintCount} print(s) reconciled. ${stale} print(s) older than the ${data.reconciliationWindowDays}-day window are not.`}
+      </p>
+      <p className="muted">
+        A print is final only once its reconciliation record exists (methodology §7); until then it
+        stays provisional.
+      </p>
+      {stale > 0 && (
+        <details>
+          <summary>Show the {stale} print(s)</summary>
+          <ul>
+            {data.staleProvisionalPrints.map((p) => (
+              <li key={p.print_id} className="warn">
+                {p.print_id} — {p.daysSincePublished} days provisional
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {config && (
         <p className="muted">
-          Publisher:{" "}
+          Primary anchor contract (Base Sepolia):{" "}
           <ExplorerLink
             config={config}
             kind="address"

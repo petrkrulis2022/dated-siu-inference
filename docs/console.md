@@ -27,7 +27,8 @@ page in `site/`, which stays a separate, plainer artefact for outside readers._
   `chat-server`'s own read-only `GET /digest` — a real Worker with its own deployment and its own
   CORS allowlist — so that one panel works on the deployed console as well as locally.
 - **`.env` is read, never written, and no key material is ever read.** The console reads
-  `BASE_SEPOLIA_RPC_URL`/`TOUCHSTONE_CHAIN_NAME`/`TOUCHSTONE_PUBLISHER_ADDRESS` and displays addresses as-is.
+  `BASE_SEPOLIA_RPC_URL`/`TOUCHSTONE_CHAIN_NAME` (and, for the Health tab's gas balances, the same
+  `<CHAIN>_RPC_URL` secrets the print pipeline uses, when set) and displays addresses as-is.
   `TOUCHSTONE_PUBLISHER_KEY` and `DEPLOYER_PRIVATE_KEY` are never touched by any file in this package.
 - **No invented data.** A print's absent `floor`/`market_spread` renders as `—`, never `0` or a
   placeholder — the same rule `computePrint` already enforces when it writes a print; the console
@@ -49,7 +50,7 @@ pnpm console:index
 pnpm console
 ```
 
-Needs `.env` sourced first (`BASE_SEPOLIA_RPC_URL`, `TOUCHSTONE_CHAIN_NAME`, `TOUCHSTONE_PUBLISHER_ADDRESS` —
+Needs `.env` sourced first (`BASE_SEPOLIA_RPC_URL`, `TOUCHSTONE_CHAIN_NAME` —
 same convention every other script in this repo uses; no `dotenv` dependency). The server also
 does a quick incremental catch-up on every startup, so `pnpm console:index` is only needed for a
 guaranteed-fresh rebuild (after a cache-format change, or suspected corruption), not routine use.
@@ -123,10 +124,23 @@ visible across all activity at a glance — build a dishonest seller into the te
 this is the panel where it should light up. If it doesn't, the console is wrong.
 
 **6. Health.** Models that failed a gate in the latest print; prices flagged subsidised; whether
-the price snapshot referenced is older than the latest print; prints written but not anchored;
-prints still provisional past the reconciliation window (no window is stated anywhere in
-`docs/methodology.md` — one weekly cadence cycle is the default, overridable); and the publisher
-address's ETH balance, so anchoring never silently fails for want of gas.
+the price snapshot referenced is older than the latest print; and three anchoring checks:
+
+- **Gas balances**, one row per chain (`server/lib/gas-wallets.ts`): Base Sepolia and Arc Testnet,
+  where the print publisher posts each anchor itself and pays; Base and Arc mainnet, where the
+  publisher only signs and the anchor relayer sends and pays; and Kite mainnet, where nothing is
+  deployed yet but the relayer's KITE is shown so a top-up is visible first. Each balance is in the
+  chain's own gas currency (ETH, USDC on Arc, KITE) and is flagged below the minimum the anchoring
+  code itself uses. A chain that does not answer shows as unreadable and never fails the build. The
+  balances are as of the last console build (each daily print rebuilds it), not live.
+- **Anchors per chain**: for every chain a print records (the primary anchor and each additional
+  one), how many prints it holds, the first and latest, and any missing. A recorded attempt that did
+  not anchor is always flagged; a chain absent from a print counts as missing only after that
+  chain's first anchored print.
+- **Reconciliation**: a print is final only when `data/reconciliations/<print_id>.json` exists
+  (`docs/methodology.md` §7). The tab says how many are reconciled and how many are older than the
+  window (no window is stated in the methodology; one weekly cadence cycle is the default), with
+  the list behind a click.
 
 ## Why local quotes need a separate log
 

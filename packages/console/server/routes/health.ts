@@ -1,9 +1,9 @@
 import { Router } from "express";
-import { createPublicClient, http, type Hex } from "viem";
 import { latestPriceSnapshotFile, loadPriceSnapshot, loadReconciledPrintIds } from "@touchstone/print";
 import type { ConsoleConfig } from "../config.js";
 import { loadAllPrints } from "../lib/prints.js";
 import { computeHealthReport } from "../lib/health-checks.js";
+import { readGasBalances } from "../lib/gas-wallets.js";
 
 export function healthRouter(config: ConsoleConfig): Router {
   const router = Router();
@@ -16,17 +16,12 @@ export function healthRouter(config: ConsoleConfig): Router {
       const snapshotFile = await latestPriceSnapshotFile("openrouter").catch(() => null);
       const latestPriceSnapshot = snapshotFile ? await loadPriceSnapshot(snapshotFile) : null;
 
-      let publisherEthBalanceWei = "0";
-      if (config.publisherAddress) {
-        const client = createPublicClient({ transport: http(config.rpcUrl) });
-        const balance = await client.getBalance({ address: config.publisherAddress as Hex });
-        publisherEthBalanceWei = balance.toString();
-      }
+      const gasBalances = await readGasBalances(process.env);
 
       const report = computeHealthReport({
         prints,
         latestPriceSnapshot,
-        publisherEthBalanceWei,
+        gasBalances,
         reconciledPrintIds,
       });
       res.json(report);

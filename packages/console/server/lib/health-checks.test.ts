@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceSnapshot, Print } from "@touchstone/sdk";
-import { computeHealthReport } from "./health-checks.js";
+import { computeHealthReport, summariseAnchors } from "./health-checks.js";
 
 function fakePrint(overrides: Partial<Print> = {}): Print {
   return {
@@ -52,7 +52,6 @@ describe("computeHealthReport", () => {
     const report = computeHealthReport({
       prints: [print],
       latestPriceSnapshot: fakeSnapshot(),
-      publisherEthBalanceWei: "1000000000000000000",
       reconciledPrintIds: new Set(["2026-08-17"]),
     });
     expect(report.latestPrint).toEqual({ print_id: "2026-08-17", date: "2026-08-17" });
@@ -69,7 +68,6 @@ describe("computeHealthReport", () => {
     const report = computeHealthReport({
       prints: [print],
       latestPriceSnapshot: null,
-      publisherEthBalanceWei: "0",
     });
     expect(report.gateFailuresInLatestPrint).toEqual([
       { print_id: "2026-08-17", model_id: "m2", reason: "all instances failed T3" },
@@ -90,7 +88,6 @@ describe("computeHealthReport", () => {
     const report = computeHealthReport({
       prints: [],
       latestPriceSnapshot: snapshot,
-      publisherEthBalanceWei: "0",
     });
     expect(report.subsidisedModels).toEqual([
       { model_id: "m1", price_in_usd_per_1m: "0.01", price_out_usd_per_1m: "0.01" },
@@ -103,7 +100,6 @@ describe("computeHealthReport", () => {
     const report = computeHealthReport({
       prints: [print],
       latestPriceSnapshot: snapshot,
-      publisherEthBalanceWei: "0",
     });
     expect(report.priceSnapshotIsStale).toBe(true);
   });
@@ -113,11 +109,46 @@ describe("computeHealthReport", () => {
     const report = computeHealthReport({
       prints: [print],
       latestPriceSnapshot: null,
-      publisherEthBalanceWei: "0",
     });
     expect(report.unanchoredPrints).toEqual([
-      { print_id: "2026-08-17", date: "2026-08-17", anchorStatus: "failed" },
+      { print_id: "2026-08-17", date: "2026-08-17", chain: "base-sepolia", chainLabel: "Base Sepolia", anchorStatus: "failed" },
     ]);
+  });
+
+  it("flags a print with no anchor at all", () => {
+    const report = computeHealthReport({ prints: [fakePrint({ anchor: undefined })], latestPriceSnapshot: null });
+    expect(report.unanchoredPrints).toEqual([
+      { print_id: "2026-08-17", date: "2026-08-17", chain: "none", chainLabel: "No anchor at all", anchorStatus: "none" },
+    ]);
+  });
+
+  it("passes through the gas balances it was given", () => {
+    const gas = [
+      {
+        chain: "kite-mainnet",
+        chainLabel: "Kite mainnet",
+        mainnet: true,
+        role: "anchor relayer" as const,
+        address: "0xf1c6",
+        symbol: "KITE" as const,
+        balance: "0",
+        minBalance: null,
+        low: false,
+        note: "",
+      },
+    ];
+    expect(computeHealthReport({ prints: [], latestPriceSnapshot: null, gasBalances: gas }).gasBalances).toEqual(gas);
+    expect(computeHealthReport({ prints: [], latestPriceSnapshot: null }).gasBalances).toEqual([]);
+  });
+
+  it("counts the reconciled prints and reports the window it used", () => {
+    const report = computeHealthReport({
+      prints: [fakePrint({ print_id: "a" }), fakePrint({ print_id: "b" })],
+      latestPriceSnapshot: null,
+      reconciledPrintIds: new Set(["b", "not-a-print"]),
+    });
+    expect(report.reconciledPrintCount).toBe(1);
+    expect(report.reconciliationWindowDays).toBe(7);
   });
 
   it("never flags a reconciled print as stale, however old, regardless of its own status field", () => {
@@ -125,7 +156,6 @@ describe("computeHealthReport", () => {
     const report = computeHealthReport({
       prints: [print],
       latestPriceSnapshot: null,
-      publisherEthBalanceWei: "0",
       now: new Date("2026-09-12T00:00:00.000Z"),
       reconciledPrintIds: new Set(["2026-08-01"]),
     });
@@ -137,7 +167,6 @@ describe("computeHealthReport", () => {
     const report = computeHealthReport({
       prints: [print],
       latestPriceSnapshot: null,
-      publisherEthBalanceWei: "0",
       now: new Date("2026-08-17T00:00:00.000Z"),
       reconciliationWindowDays: 7,
     });
@@ -151,10 +180,87 @@ describe("computeHealthReport", () => {
     const report = computeHealthReport({
       prints: [print],
       latestPriceSnapshot: null,
-      publisherEthBalanceWei: "0",
       now: new Date("2026-08-17T00:00:00.000Z"),
       reconciliationWindowDays: 7,
     });
     expect(report.staleProvisionalPrints).toHaveLength(0);
+  });
+});
+
+describe("summariseAnchors: every chain a print is anchored on, not only the first", () => {
+  type Extra = { chain: string; status: "anchored" | "already-anchored" | "failed" | "skipped" };
+  // Published (primary anchor posted) at 01:00 on the print's own date unless given; each additional
+  // anchor is posted a minute later.
+  const anchored = (print_id: string, extras: Extra[], publishedAt = `${print_id.slice(0, 10)}T01:00:00.000Z`) =>
+    fakePrint({
+      print_id,
+      date: print_id.slice(0, 10),
+      anchor: {
+        chain: "base-sepolia",
+        status: "anchored",
+        tx_hash: "0x1",
+        posted_at: publishedAt,
+        additional_anchors: extras.map((e) => ({ ...e, posted_at: publishedAt.replace("01:00", "01:01") })),
+      },
+    });
+
+  it("summarises each chain: count, first and latest anchored, nothing missing when all are there", () => {
+    const prints = [
+      anchored("2026-11-30", [{ chain: "arc-testnet", status: "anchored" }]),
+      anchored("2026-12-01", [
+        { chain: "arc-testnet", status: "anchored" },
+        { chain: "base-mainnet", status: "anchored" },
+      ]),
+      anchored("2026-12-02", [
+        { chain: "arc-testnet", status: "already-anchored" },
+        { chain: "base-mainnet", status: "anchored" },
+      ]),
+    ];
+    const { unanchoredPrints, anchorChains } = summariseAnchors(prints);
+    expect(unanchoredPrints).toEqual([]);
+    expect(anchorChains).toEqual([
+      { chain: "base-sepolia", chainLabel: "Base Sepolia", anchoredCount: 3, firstAnchored: "2026-11-30", latestAnchored: "2026-12-02", missingCount: 0 },
+      { chain: "arc-testnet", chainLabel: "Arc Testnet", anchoredCount: 3, firstAnchored: "2026-11-30", latestAnchored: "2026-12-02", missingCount: 0 },
+      { chain: "base-mainnet", chainLabel: "Base mainnet", anchoredCount: 2, firstAnchored: "2026-12-01", latestAnchored: "2026-12-02", missingCount: 0 },
+    ]);
+  });
+
+  it("does not count prints from before a chain started as missing on it", () => {
+    const prints = [anchored("2026-11-30", []), anchored("2026-12-01", [{ chain: "base-mainnet", status: "anchored" }])];
+    expect(summariseAnchors(prints).unanchoredPrints).toEqual([]);
+  });
+
+  it("dates a chain's start by when its anchors were posted, so a re-issued old print does not backdate it", () => {
+    // 2026-09-27b sorts before 2026-09-28 but was published in November, after Arc Testnet started.
+    const prints = [
+      anchored("2026-09-27b", [{ chain: "arc-testnet", status: "anchored" }], "2026-11-22T11:00:00.000Z"),
+      anchored("2026-09-28", []),
+      anchored("2026-10-15", [{ chain: "arc-testnet", status: "anchored" }]),
+    ];
+    const { unanchoredPrints, anchorChains } = summariseAnchors(prints);
+    expect(unanchoredPrints).toEqual([]);
+    expect(anchorChains.find((c) => c.chain === "arc-testnet")).toMatchObject({
+      anchoredCount: 2,
+      missingCount: 0,
+      firstAnchored: "2026-10-15",
+      latestAnchored: "2026-09-27b",
+    });
+  });
+
+  it("flags a chain absent from a print after it started, and a recorded attempt that did not anchor", () => {
+    const prints = [
+      anchored("2026-12-01", [{ chain: "base-mainnet", status: "anchored" }, { chain: "arc-mainnet", status: "skipped" }]),
+      anchored("2026-12-02", [{ chain: "arc-mainnet", status: "anchored" }]),
+    ];
+    const { unanchoredPrints, anchorChains } = summariseAnchors(prints);
+    expect(unanchoredPrints.map((u) => [u.print_id, u.chain, u.anchorStatus])).toEqual([
+      ["2026-12-01", "arc-mainnet", "skipped"],
+      ["2026-12-02", "base-mainnet", "none"],
+    ]);
+    expect(anchorChains.map((c) => [c.chain, c.anchoredCount, c.missingCount])).toEqual([
+      ["base-sepolia", 2, 0],
+      ["base-mainnet", 1, 1],
+      ["arc-mainnet", 1, 1],
+    ]);
   });
 });
