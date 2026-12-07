@@ -133,6 +133,48 @@ describe("guardedSettler", () => {
     expect(onUnconfirmed).toHaveBeenCalledWith(expect.objectContaining({ transaction: "0xtx" }));
   });
 
+  it("tells the buyer, in the refusal, what happens to a payment it could not confirm", async () => {
+    const inner = { verifyAndSettle: vi.fn(async () => settled) };
+    const notice = vi.fn((d: { transaction: string; payer: string; payTo: string }) =>
+      `If it settled, it will be refunded to ${d.payer} from ${d.payTo}; status at /v1/refunds/${d.transaction}.`,
+    );
+    const g = guardedSettler(inner, {
+      rpcUrls: ["https://rpc"],
+      nonces: { claim: async () => true },
+      confirm: async () => {
+        throw Object.assign(new Error("timeout"), { name: "WaitForTransactionReceiptTimeoutError" });
+      },
+      now: () => NOW,
+      undeliveredNotice: notice,
+    });
+    const outcome = (await g.verifyAndSettle(payment(), requirements)) as { ok: boolean; reason: string };
+    expect(outcome.ok).toBe(false);
+    expect(outcome.reason).toBe(
+      "the settlement was not confirmed in time (WaitForTransactionReceiptTimeoutError); the result was not served " +
+        `(transaction 0xtx). If it settled, it will be refunded to ${BUYER} from ${requirements.payTo}; status at /v1/refunds/0xtx.`,
+    );
+    expect(notice).toHaveBeenCalledWith(expect.objectContaining({ transaction: "0xtx", payer: BUYER, amount: "2000" }));
+  });
+
+  it("a notice that throws leaves the refusal as it was", async () => {
+    const g = guardedSettler(
+      { verifyAndSettle: vi.fn(async () => settled) },
+      {
+        rpcUrls: ["https://rpc"],
+        nonces: { claim: async () => true },
+        confirm: async () => undefined,
+        now: () => NOW,
+        undeliveredNotice: () => {
+          throw new Error("boom");
+        },
+      },
+    );
+    expect(await g.verifyAndSettle(payment(), requirements)).toEqual({
+      ok: false,
+      reason: "the settlement transaction did not pay the treasury; the result was not served (transaction 0xtx)",
+    });
+  });
+
   it("a receipt that times out is not served either", async () => {
     const { g } = setup({
       confirm: async () => {

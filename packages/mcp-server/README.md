@@ -300,6 +300,7 @@ by the same Worker (`src/workers/rest.ts`); `/mcp` is unchanged.
 | `POST /v1/verify-receipt` (`chain`, `tx_hash`, `quote`)                | `verify_receipt`            | $0.01  |
 | `GET` or `POST /v1/cost-per-correct-answer` (`task_class`, `window_days?`, `models?`; `models` comma-separated in a query) | `cost_per_correct_answer` | $0.002 |
 | `POST /v1/ask` (`question`, `session_id?`)                             | `ask_touchstone`            | free   |
+| `GET /v1/refunds/<transaction>` or `GET /v1/refunds?payer=<address>`   | the refund lookup           | free   |
 | `GET /openapi.json`                                                    | the OpenAPI 3.1 description | free   |
 
 Same paywall as MCP (same prices, networks, Kite floor, settlement log), and no MCP session is
@@ -374,6 +375,17 @@ Each 402 now also offers plain USDC, listed first:
   emailed how to refund) or `not_paid`. A refund is recorded by hand as `refunded` with its
   transaction; no row is ever deleted. The weekly report and the console's Payments tab show them.
   Workers Logs are on (`observability`) so the next incident has a visible cause.
+- **The buyer is told** (owner's go, 2026-12-07; `src/workers/refunds.ts`). A plain USDC transfer
+  carries no message, so a refund alone would arrive unexplained. The refusal itself, the only moment
+  the buyer is connected, names the payment's transaction and says that, if it settled, it is
+  refunded in full to the paying address from the address it paid (the treasury), and where to
+  follow it. On REST the 402 body now keeps that reason when a payment was attached (it used to be
+  replaced by the generic how-to-pay sentence); on MCP it already reached the body. The free lookup
+  `GET /v1/refunds/<transaction>` (or `?payer=<address>`, newest 20) answers from
+  `undelivered_settlements` with the status, what it means and the refund's transaction once
+  recorded; two constant `SELECT`s, bound parameters, and the table's `reason` and `note` columns stay
+  private. Listed in `/openapi.json` with `security: []`, and in the `ask_touchstone` catalog.
+  Refunds are still sent by hand: no key that can move money is in this Worker.
 - **Cost guard** (`src/workers/route-guard.ts`): if settling one payment would cost more than half
   the route's $0.002 (Coinbase's fee, or gas in `self` mode), the option is left out of the 402 and
   the owner is emailed, at most once a day. In `self` mode the gas key's balance is also checked,

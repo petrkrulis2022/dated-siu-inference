@@ -23,6 +23,7 @@ import { siuPricedFrom } from "../siu-price-402.js";
 import { createRestApp } from "./rest.js";
 import { askViaChat } from "./ask.js";
 import { recheckUndelivered, UNDELIVERED_RECHECK_CRON } from "./undelivered.js";
+import { d1RefundLookup } from "./refunds.js";
 import { emailAlerts } from "./route-guard.js";
 import type { WorkerEnv } from "./worker-env.js";
 import { sendWeeklyReport, type ReportEnv } from "./weekly-report.js";
@@ -287,6 +288,8 @@ app.route(
       recordChallenge(env, ctx, tool, profile, siuPriced, undefined, channel, userAgent),
     // POST /v1/ask, the free ask_touchstone tool over HTTP, when the CHAT binding is configured.
     askFor: (env, origin) => askViaChat(env.CHAT, origin, "rest"),
+    // GET /v1/refunds, the free refund lookup over the settlements database (./refunds.ts).
+    refundsFor: (env) => (env.SETTLEMENTS ? d1RefundLookup(env.SETTLEMENTS as never) : undefined),
   }),
 );
 

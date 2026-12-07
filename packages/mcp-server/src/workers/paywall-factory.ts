@@ -4,6 +4,8 @@ import { createSelfSettler, type SelfSettledNetwork, type SelfSettler } from "..
 import { cdpSupported, createCdpSettler } from "../cdp-facilitator.js";
 import { d1NonceStore, guardedSettler } from "../payment-guards.js";
 import { recordUndelivered } from "./undelivered.js";
+import { refundNotice } from "./refunds.js";
+import { MCP_PUBLIC_ORIGIN } from "./ask.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { createRouteGuard, emailAlerts, type StandardSettler } from "./route-guard.js";
 import { commodityPrintOfRecord } from "../siu-price-402.js";
@@ -172,6 +174,8 @@ function buildPaywall(
             `re-checks it on the chain every 15 minutes and emails whether the buyer actually paid.`,
         );
       },
+      // The failed reply says a refund follows if it settled, and where to follow it (./refunds.ts).
+      undeliveredNotice: (detail) => refundNotice(MCP_PUBLIC_ORIGIN, detail),
     });
   };
   const options = paywallOptionsFor(

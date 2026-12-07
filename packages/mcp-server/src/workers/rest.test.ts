@@ -13,6 +13,7 @@ import {
 import { createRestApp, type RestDeps, FAVICON_URL } from "./rest.js";
 import type { PaymentInfo } from "./record-call.js";
 import type { AskFn } from "../tools/ask.js";
+import type { RefundLookup, RefundRecord } from "./refunds.js";
 
 // ---- fixtures: the same shapes ../tools/get-quote.test.ts builds ----------------------------------
 
@@ -108,6 +109,11 @@ const VALID_QUOTE = signQuote(
 
 // ---- a paywall that behaves like the real one: a 402 until a payment header is attached ------------
 
+const UNCONFIRMED_REFUSAL =
+  "the settlement was not confirmed in time (WaitForTransactionReceiptTimeoutError); the result was not served " +
+  "(transaction 0xabc). If it settled, it will be refunded in full to the paying address 0xPayer, sent from 0xTreasury, " +
+  "the address it paid. Its status: GET https://mcp.example/v1/refunds/0xabc. A new payment for this call is a separate purchase.";
+
 const PAYMENT: PaymentInfo = {
   payer: "0xPayer",
   amount: "1000",
@@ -119,6 +125,7 @@ function harness(
   profile: NetworkProfile = "testnet",
   reader: SettlementReader = new StubSettlementReader(),
   ask?: AskFn,
+  refunds?: RefundLookup,
 ) {
   const paywallCalls: { name: unknown; arguments: unknown; url: unknown }[] = [];
   const recorded: {
@@ -150,6 +157,13 @@ function harness(
       next();
       return;
     }
+    if (req.headers["payment-signature"] === "unconfirmed") {
+      // What ../self-settled.ts writes when the guard could not confirm a settlement in time.
+      res.statusCode = 402;
+      res.setHeader("PAYMENT-REQUIRED", "challenge-b64");
+      res.end(JSON.stringify({ error: UNCONFIRMED_REFUSAL }));
+      return;
+    }
     res.statusCode = 402;
     res.setHeader("PAYMENT-REQUIRED", "challenge-b64");
     // What ../siu-price-402.ts's wrapper leaves on the request after pricing a 402.
@@ -178,6 +192,7 @@ function harness(
       challengeChannels.push(channel);
     },
     ...(ask ? { askFor: () => ask } : {}),
+    ...(refunds ? { refundsFor: () => refunds } : {}),
   };
   const app = createRestApp(deps);
   const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined };
@@ -646,5 +661,118 @@ describe("where an agent gets stuck, it is told it can ask", () => {
     const res = await h.call("/v1/convert?model=A", h.paid());
     expect(res.status).toBe(400);
     expect(((await res.json()) as { help?: { mcp_tool: string } }).help?.mcp_tool).toBe("ask_touchstone");
+  });
+});
+
+describe("a paid call whose payment went out but was not confirmed", () => {
+  const ask: AskFn = async () => ({ status: "answered", answer: "ok" });
+
+  it("keeps the paywall's own reason in the body, so the buyer learns its payment and the refund that follows", async () => {
+    const h = harness("testnet", new StubSettlementReader(), ask);
+    const res = await h.call("/v1/quote?task_class=T1&model=A", {
+      headers: { "payment-signature": "unconfirmed" },
+    });
+    expect(res.status).toBe(402);
+    expect(res.headers.get("PAYMENT-REQUIRED")).toBe("challenge-b64");
+    const body = (await res.json()) as { error: string; help: { mcp_tool: string } };
+    expect(body.error).toBe(UNCONFIRMED_REFUSAL);
+    expect(body.help.mcp_tool).toBe("ask_touchstone");
+    expect(h.recorded).toEqual([]);
+  });
+
+  it("an unpaid call still gets the words on how to pay, not a stale refusal", async () => {
+    const h = harness("testnet", new StubSettlementReader(), ask);
+    const res = await h.call("/v1/quote?task_class=T1&model=A");
+    expect(((await res.json()) as { error: string }).error).toContain("PAYMENT-REQUIRED");
+  });
+});
+
+describe("GET /v1/refunds (the free refund lookup)", () => {
+  const TX = `0x${"ab".repeat(32)}`;
+  const PAYER = `0x${"aa".repeat(20)}`;
+  const record: RefundRecord = {
+    transaction: TX,
+    network: "eip155:8453",
+    payer: PAYER,
+    paid_to: `0x${"b5".repeat(20)}`,
+    amount: "2000",
+    usdc: "0.002",
+    status: "refunded",
+    meaning: "Refunded in full to the paying address; refund_transaction is the refund.",
+    noticed_at: "2026-12-07T00:45:23.000Z",
+    refund_transaction: `0x${"cd".repeat(32)}`,
+  };
+  const asked: string[] = [];
+  const lookup: RefundLookup = {
+    byTransaction: async (tx) => {
+      asked.push(tx);
+      return tx.toLowerCase() === TX ? record : undefined;
+    },
+    byPayer: async (payer) => (payer.toLowerCase() === PAYER ? [record] : []),
+  };
+
+  it("is not offered without the database", async () => {
+    const h = harness();
+    expect((await h.call(`/v1/refunds/${TX}`)).status).toBe(503);
+    expect((await h.call(`/v1/refunds?payer=${PAYER}`)).status).toBe(503);
+  });
+
+  it("answers by transaction, free, uncached, with the refund's own transaction", async () => {
+    const h = harness("mainnet", new StubSettlementReader(), undefined, lookup);
+    const res = await h.call(`/v1/refunds/${TX.toUpperCase().replace("0X", "0x")}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(record);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(h.paywallCalls).toEqual([]);
+  });
+
+  it("a payment not listed is 404 with words; a malformed hash is 400 and never reaches the database", async () => {
+    asked.length = 0;
+    const h = harness("mainnet", new StubSettlementReader(), undefined, lookup);
+    const missing = await h.call(`/v1/refunds/0x${"00".repeat(32)}`);
+    expect(missing.status).toBe(404);
+    expect(((await missing.json()) as { error: string }).error).toMatch(/not listed here/);
+    expect((await h.call("/v1/refunds/0x1234")).status).toBe(400);
+    expect((await h.call("/v1/refunds/x'%3B%20DROP%20TABLE%20settlements")).status).toBe(400);
+    expect(asked).toEqual([`0x${"00".repeat(32)}`]);
+  });
+
+  it("answers by payer, and refuses anything that is not an address", async () => {
+    const h = harness("mainnet", new StubSettlementReader(), undefined, lookup);
+    const res = await h.call(`/v1/refunds?payer=${PAYER}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ payments: [record] });
+    const none = await h.call(`/v1/refunds?payer=0x${"11".repeat(20)}`);
+    expect(await none.json()).toEqual({ payments: [] });
+    expect((await h.call("/v1/refunds")).status).toBe(400);
+    expect((await h.call("/v1/refunds?payer=0xabc")).status).toBe(400);
+  });
+
+  it("a database that fails answers 503, never a stack trace", async () => {
+    const broken: RefundLookup = {
+      byTransaction: async () => {
+        throw new Error("D1_ERROR: no such table");
+      },
+      byPayer: async () => {
+        throw new Error("D1_ERROR: no such table");
+      },
+    };
+    const h = harness("mainnet", new StubSettlementReader(), undefined, broken);
+    const res = await h.call(`/v1/refunds/${TX}`);
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toMatch(/D1_ERROR/);
+    expect((await h.call(`/v1/refunds?payer=${PAYER}`)).status).toBe(503);
+  });
+
+  it("is listed in /openapi.json, free, only when offered", async () => {
+    const without = (await (await harness("mainnet").call("/openapi.json")).json()) as { paths: Record<string, unknown> };
+    expect(without.paths["/v1/refunds/{transaction}"]).toBeUndefined();
+    const h = harness("mainnet", new StubSettlementReader(), undefined, lookup);
+    const doc = (await (await h.call("/openapi.json")).json()) as {
+      paths: Record<string, { get?: { security?: unknown[]; "x-price-usd"?: unknown } }>;
+    };
+    expect(doc.paths["/v1/refunds/{transaction}"]?.get?.security).toEqual([]);
+    expect(doc.paths["/v1/refunds"]?.get?.security).toEqual([]);
+    expect(doc.paths["/v1/refunds/{transaction}"]?.get?.["x-price-usd"]).toBeUndefined();
   });
 });

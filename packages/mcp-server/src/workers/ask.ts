@@ -42,6 +42,7 @@ export function askCatalog(origin: string): string {
   return [
     `MCP server: ${origin}/mcp (streamable HTTP). REST: the routes below on ${origin}; OpenAPI document at ${origin}/openapi.json.`,
     `Payment: x402 version 2. A paid call made without payment is answered 402 with a PAYMENT-REQUIRED header listing the payment offers; the client pays one and repeats the call with the PAYMENT-SIGNATURE header. Paid tools settle in real ${paymentNetworksText()}. Prices below are the Circle Gateway amounts.`,
+    `If a payment went out but could not be confirmed in time, the result is not served and the reply says so with the payment's transaction; if it settled, it is refunded in full to the paying address, sent from the address it paid. Its status, free: GET ${origin}/v1/refunds/<transaction>, or GET ${origin}/v1/refunds?payer=<address>.`,
     "Tools:",
     ...tools,
     `- ${ASK_TOOL} (MCP tool; REST POST /v1/ask with {"question": "...", "session_id": "..."}): free. This assistant.`,
