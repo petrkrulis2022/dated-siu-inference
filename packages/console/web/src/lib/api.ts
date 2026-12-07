@@ -132,9 +132,31 @@ export interface HealthResponse {
   }[];
   priceSnapshotIsStale: boolean;
   priceSnapshotTimestamp: string | null;
-  unanchoredPrints: { print_id: string; date: string; anchorStatus: string }[];
+  unanchoredPrints: { print_id: string; date: string; chain: string; chainLabel: string; anchorStatus: string }[];
+  anchorChains: {
+    chain: string;
+    chainLabel: string;
+    anchoredCount: number;
+    firstAnchored: string | null;
+    latestAnchored: string | null;
+    missingCount: number;
+  }[];
   staleProvisionalPrints: { print_id: string; date: string; daysSincePublished: number }[];
-  publisherEthBalanceWei: string;
+  reconciledPrintCount: number;
+  reconciliationWindowDays: number;
+  gasBalances: {
+    chain: string;
+    chainLabel: string;
+    mainnet: boolean;
+    role: string;
+    address: string;
+    symbol: string;
+    /** Decimal string; null when the chain could not be read at build time. */
+    balance: string | null;
+    minBalance: string | null;
+    low: boolean;
+    note: string;
+  }[];
 }
 
 async function getJson<T>(path: string): Promise<T> {
