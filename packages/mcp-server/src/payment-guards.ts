@@ -251,6 +251,11 @@ export interface GuardOptions {
    * Awaited before the reply, so its record and alert are not lost when the response ends; it must not throw.
    */
   onUnconfirmed?: (detail: UnconfirmedSettlement) => void | Promise<void>;
+  /**
+   * Added to the refusal of an unconfirmed settlement: what the buyer should expect (a refund if it
+   * settled) and where to look (./workers/refunds.ts). The buyer is connected now and at no other time.
+   */
+  undeliveredNotice?: (detail: UnconfirmedSettlement) => string;
 }
 
 /** Wraps any settler with checks 1–3. */
@@ -307,20 +312,28 @@ export function guardedSettler(inner: SelfSettler, opts: GuardOptions): SelfSett
         reason = `the settlement was not confirmed in time (${err instanceof Error ? err.name : "error"})`;
       }
       if (!confirmed) {
+        const detail: UnconfirmedSettlement = {
+          transaction: outcome.transaction,
+          payer: outcome.payer || a.from,
+          reason,
+          network: requirements.network,
+          asset: requirements.asset,
+          payTo: requirements.payTo,
+          amount: requirements.amount,
+        };
         try {
-          await opts.onUnconfirmed?.({
-            transaction: outcome.transaction,
-            payer: outcome.payer || a.from,
-            reason,
-            network: requirements.network,
-            asset: requirements.asset,
-            payTo: requirements.payTo,
-            amount: requirements.amount,
-          });
+          await opts.onUnconfirmed?.(detail);
         } catch {
           // Recording and alerting are best-effort; the refusal below stands either way.
         }
-        return { ok: false, reason: `${reason}; the result was not served (transaction ${outcome.transaction})` };
+        let notice: string;
+        try {
+          notice = opts.undeliveredNotice?.(detail) ?? "";
+        } catch {
+          notice = ""; // the notice is a courtesy; the refusal stands without it
+        }
+        const refusal = `${reason}; the result was not served (transaction ${outcome.transaction})`;
+        return { ok: false, reason: notice ? `${refusal}. ${notice}` : refusal };
       }
       return { ...outcome, unconfirmed: false, ...confirmed };
     },

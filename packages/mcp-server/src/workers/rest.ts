@@ -13,6 +13,7 @@ import { withBazaar } from "./bazaar.js";
 import { paymentFrom, type PaymentInfo } from "./record-call.js";
 import { siuPricedFrom } from "../siu-price-402.js";
 import { ASK_INVALID, ASK_TOOL, askHelp, flattenHeaders, parseAskInput, type AskFn } from "../tools/ask.js";
+import { isAddress, isTransactionHash, NOT_LISTED, REFUNDS_PATH, type RefundLookup } from "./refunds.js";
 
 type Paywall = ReturnType<typeof createToolPaywall>;
 
@@ -43,6 +44,8 @@ export interface RestDeps<E> {
   ): void;
   /** The free ask_touchstone backend for POST /v1/ask (./ask.ts); undefined when not configured. */
   askFor?(env: E, origin: string): AskFn | undefined;
+  /** The free refund lookup, GET /v1/refunds (./refunds.ts); undefined when not configured. */
+  refundsFor?(env: E): RefundLookup | undefined;
 }
 
 interface ExecutionContextLike {
@@ -66,6 +69,17 @@ const message = (err: unknown): string => (err instanceof Error ? err.message : 
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The paywall's own refusal, from a 402 body such as `{"error": "..."}`; undefined when there is none. */
+function refusalFrom(body: string | undefined): string | undefined {
+  if (!body) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return isRecord(parsed) && typeof parsed.error === "string" && parsed.error !== "" ? parsed.error : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The named parameters that are present, as strings; a missing one stays missing so validation names it. */
@@ -223,11 +237,16 @@ async function serve<E extends object>(
       }
     }
     // The x402 terms are in the PAYMENT-REQUIRED header; the body, which payment clients ignore, says
-    // so in words for an agent reading the response itself, and where to ask (2026-12-06).
+    // so in words for an agent reading the response itself, and where to ask (2026-12-06). When a
+    // payment was attached and refused, the body keeps the paywall's own reason instead: it may say the
+    // payment went out without its result, and what happens next (./refunds.ts, 2026-12-07).
+    const refusal = c.req.header(PAYMENT_HEADER) !== undefined ? refusalFrom(challenge?.body) : undefined;
     if (status === 402 && help.help) {
       return new Response(
         JSON.stringify({
-          error: "Payment required: the PAYMENT-REQUIRED header (x402 version 2) lists how to pay for this call.",
+          error:
+            refusal ??
+            "Payment required: the PAYMENT-REQUIRED header (x402 version 2) lists how to pay for this call.",
           ...help,
         }),
         {
@@ -304,6 +323,39 @@ export function createRestApp<E extends object>(d: RestDeps<E>): Hono<{ Bindings
     return c.json(answer, status);
   });
 
+  // The free refund lookup (./refunds.ts): where a payment that settled without its result stands, and
+  // the refund's own transaction once sent. By transaction, or every such payment from one address.
+  app.get(`${REFUNDS_PATH}/:transaction`, async (c) => {
+    const lookup = d.refundsFor?.(c.env);
+    if (!lookup) return c.json({ error: "The refund lookup is not offered on this server." }, 503);
+    const transaction = c.req.param("transaction");
+    if (!isTransactionHash(transaction)) {
+      return c.json({ error: "transaction must be a 0x-prefixed 32-byte transaction hash." }, 400);
+    }
+    c.header("Cache-Control", "no-store");
+    let found;
+    try {
+      found = await lookup.byTransaction(transaction);
+    } catch {
+      return c.json({ error: "The refund lookup cannot answer right now." }, 503);
+    }
+    return found ? c.json(found) : c.json({ error: NOT_LISTED }, 404);
+  });
+  app.get(REFUNDS_PATH, async (c) => {
+    const lookup = d.refundsFor?.(c.env);
+    if (!lookup) return c.json({ error: "The refund lookup is not offered on this server." }, 503);
+    const payer = c.req.query("payer") ?? "";
+    if (!isAddress(payer)) {
+      return c.json({ error: "payer must be a 0x-prefixed 20-byte address." }, 400);
+    }
+    c.header("Cache-Control", "no-store");
+    try {
+      return c.json({ payments: await lookup.byPayer(payer) });
+    } catch {
+      return c.json({ error: "The refund lookup cannot answer right now." }, 503);
+    }
+  });
+
   // An icon at the API root, which x402 explorers show beside the listing: the prints site's own.
   app.get("/favicon.ico", (c) => c.redirect(FAVICON_URL, 301));
 
@@ -311,7 +363,14 @@ export function createRestApp<E extends object>(d: RestDeps<E>): Hono<{ Bindings
     const profile = await d.profileFor(c.env);
     c.header("Cache-Control", "public, max-age=60");
     const origin = new URL(c.req.url).origin;
-    return c.json(buildOpenApi({ profile, origin, ask: Boolean(d.askFor?.(c.env, origin)) }));
+    return c.json(
+      buildOpenApi({
+        profile,
+        origin,
+        ask: Boolean(d.askFor?.(c.env, origin)),
+        refunds: Boolean(d.refundsFor?.(c.env)),
+      }),
+    );
   });
 
   return app;

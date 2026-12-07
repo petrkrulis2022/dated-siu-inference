@@ -293,6 +293,8 @@ export function buildOpenApi(options: {
   origin: string;
   /** POST /v1/ask, the free ask_touchstone route (../tools/ask.ts), is offered. */
   ask?: boolean;
+  /** GET /v1/refunds, the free refund lookup (./refunds.ts), is offered. */
+  refunds?: boolean;
 }): OpenApiDocument {
   const { profile, origin } = options;
   const config = PROFILES[profile];
@@ -476,6 +478,75 @@ export function buildOpenApi(options: {
           "400": { description: "The question is missing or too long.", content: jsonContent(ERROR_SCHEMA) },
           "429": { description: "A limit was reached: the answer says which." },
           "503": { description: "The assistant cannot answer right now." },
+        },
+      },
+    };
+  }
+
+  if (options.refunds) {
+    const record = object(
+      {
+        transaction: str("The payment's settlement transaction."),
+        network: str("The payment's network (CAIP-2)."),
+        payer: str("The address that paid; a refund goes back to it."),
+        paid_to: str("The address it paid; a refund is sent from it."),
+        amount: str("The amount paid, in USDC's smallest unit (6 decimals)."),
+        usdc: str("The same amount in USDC."),
+        status: { type: "string", enum: ["unconfirmed", "paid_not_delivered", "not_paid", "refunded"] },
+        meaning: str("What the status means, in words."),
+        noticed_at: str("When the server noticed the payment was not confirmed (UTC)."),
+        refund_transaction: { type: ["string", "null"], description: "The refund's transaction, once sent." },
+      },
+      ["transaction", "network", "payer", "paid_to", "amount", "usdc", "status", "meaning", "noticed_at", "refund_transaction"],
+    );
+    const lookupError = object({ error: str("What went wrong, in words.") }, ["error"]);
+    paths["/v1/refunds/{transaction}"] = {
+      get: {
+        operationId: "getRefund",
+        summary: "Where a payment that settled without its result stands (free)",
+        description:
+          "A paid call whose payment went out but could not be confirmed in time is not served, and its reply names this lookup. " +
+          "If the payment settled, it is refunded in full to the paying address from the address it paid; this shows its status " +
+          "and the refund's transaction once sent.",
+        parameters: [
+          {
+            name: "transaction",
+            in: "path",
+            required: true,
+            description: "The payment's settlement transaction hash, as the reply named it.",
+            schema: { type: "string", pattern: "^0x[0-9a-fA-F]{64}$" },
+          },
+        ],
+        security: [],
+        responses: {
+          "200": { description: "The payment and its status.", content: jsonContent(record) },
+          "400": { description: "Not a transaction hash.", content: jsonContent(lookupError) },
+          "404": { description: "No such payment is recorded: a served payment is never listed.", content: jsonContent(lookupError) },
+          "503": { description: "The lookup cannot answer right now." },
+        },
+      },
+    };
+    paths["/v1/refunds"] = {
+      get: {
+        operationId: "listRefundsByPayer",
+        summary: "Every payment from one address that settled without its result (free)",
+        parameters: [
+          {
+            name: "payer",
+            in: "query",
+            required: true,
+            description: "The paying address.",
+            schema: { type: "string", pattern: "^0x[0-9a-fA-F]{40}$" },
+          },
+        ],
+        security: [],
+        responses: {
+          "200": {
+            description: "The payments, newest first (at most 20); empty when there are none.",
+            content: jsonContent(object({ payments: { type: "array", items: record } }, ["payments"])),
+          },
+          "400": { description: "Not an address.", content: jsonContent(lookupError) },
+          "503": { description: "The lookup cannot answer right now." },
         },
       },
     };

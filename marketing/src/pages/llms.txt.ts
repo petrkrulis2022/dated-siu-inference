@@ -64,6 +64,7 @@ export const GET: APIRoute = async ({ site }) => {
     "2. Call `get_index` with no arguments — free, no payment step, no x402 challenge.",
     "3. Read `dated_siu` for the current price and `exchange_rate_table` for how individual models compare.",
     "4. Stuck, or missing something? Call `ask_touchstone` with your question (free; also `POST https://mcp.touchstoneassay.com/v1/ask`). The team reads every message.",
+    "5. Paid but got no result? The reply names your payment's transaction; if it settled, it is refunded in full to the paying address. Follow it, free, at `GET https://mcp.touchstoneassay.com/v1/refunds/<transaction>`.",
     "",
     `The other three tools cost real money per call. ${NETWORK_NOTE}`,
     `${SIU_PRICE_RULE} Today's figures: ${LIVE_PRICES_URL} · how it is computed: ${SIU_PRICE_DOCS_URL}`,
