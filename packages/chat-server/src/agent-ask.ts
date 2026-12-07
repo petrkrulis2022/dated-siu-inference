@@ -6,9 +6,10 @@ import { isValidSessionId } from "./session-id.js";
  * a private service binding to this Worker's `AgentAsk` entrypoint (./workers/index.ts). That
  * entrypoint has no URL: the only way in is through the payment server, which is why the agent's
  * User-Agent and IP it forwards can be trusted. The same assistant answers, under the same caps as
- * the website chat (20 messages and $0.05 a conversation, the shared daily ceiling), plus a daily
- * limit per address (./rate-limit.ts). The conversation is stored like a website chat, as an agent
- * chat with its channel, and kept for the same 90 days.
+ * the website chat (20 messages and $0.05 a conversation), with its own daily spending ceiling
+ * (CHAT_AGENT_DAILY_CEILING_USD, split from the website's on 2026-12-07 so agents cannot use up the
+ * website chat's budget), plus a daily limit per address (./rate-limit.ts). The conversation is
+ * stored like a website chat, as an agent chat with its channel, and kept for the same 90 days.
  */
 
 /** Where a conversation came from: the website widget, the free MCP tool, or the free REST route. */
@@ -31,6 +32,12 @@ export interface AgentAskRequest {
   client_ip?: string;
   /** The agent's request carried `X-Touchstone-Internal: 1` (our own tests, ./internal.ts). */
   internal_header?: boolean;
+  /**
+   * "monitor" when the payment server's 402 list names this User-Agent as a monitor, probe or crawler
+   * (it names itself as one, or links a published bot page). Stored as the visitor label so the
+   * console can leave known monitors out; unidentified bots still count.
+   */
+  agent_class?: "monitor";
   /** The payment server's facts about its tools, prices and payment routes, for the assistant's brief. */
   catalog: string;
 }
@@ -48,6 +55,14 @@ export const AGENT_SESSION_FULL =
 
 export const AGENT_DAILY_LIMIT_REACHED =
   "This address has reached today's limit of questions. Please try again tomorrow (UTC).";
+
+/** The visitor label an agent's conversation is stored with (conversations.visitor_type). */
+export const AGENT_VISITOR = "agent";
+export const MONITOR_VISITOR = "agent-monitor";
+
+export function visitorTypeForAgent(req: Pick<AgentAskRequest, "agent_class">): string {
+  return req.agent_class === "monitor" ? MONITOR_VISITOR : AGENT_VISITOR;
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -89,5 +104,6 @@ export function normaliseAgentAsk(
   if (userAgent) value.user_agent = userAgent;
   const clientIp = optionalString(raw.client_ip, 64);
   if (clientIp) value.client_ip = clientIp;
+  if (raw.agent_class === "monitor") value.agent_class = "monitor";
   return { ok: true, value };
 }

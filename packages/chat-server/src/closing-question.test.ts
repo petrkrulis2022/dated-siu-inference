@@ -52,3 +52,15 @@ describe("the closing question", () => {
     expect(isClosingAnswer(null)).toBe(false);
   });
 });
+
+describe("the closing question is for the website widget only (2026-12-07)", () => {
+  it("is never asked on an agent channel, however the conversation goes", () => {
+    for (const channel of ["mcp", "rest"] as const) {
+      expect(shouldAskClosingQuestion({ alreadyAsked: false, visitorMessages: 2, quoteOffered: true, channel })).toBe(false);
+    }
+  });
+
+  it("is still asked on the widget, as before", () => {
+    expect(shouldAskClosingQuestion({ alreadyAsked: false, visitorMessages: 2, quoteOffered: false, channel: "widget" })).toBe(true);
+  });
+});

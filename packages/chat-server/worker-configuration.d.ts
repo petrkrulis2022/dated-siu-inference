@@ -4,7 +4,8 @@
 interface __BaseEnv_Env {
 	CHAT_LIMITS: KVNamespace;
 	CHAT_DB: D1Database;
-	CHAT_DAILY_CEILING_USD: "3.00";
+	CHAT_DAILY_CEILING_USD: "2.00";
+	CHAT_AGENT_DAILY_CEILING_USD: "1.00";
 	CHAT_MODEL: "claude-haiku-4-5-20251001";
 	MCP_SERVER_URL: "https://mcp.touchstoneassay.com/mcp?via=touchstone";
 	MCP_PUBLIC_URL: "https://mcp.touchstoneassay.com/mcp";
@@ -16,6 +17,10 @@ interface __BaseEnv_Env {
 	// hand-added here, matching mcp-server's TOUCHSTONE_ATTESTATION_KEY precedent; re-run
 	// `wrangler types` after the first deploy to confirm it agrees.
 	ANTHROPIC_API_KEY: string;
+	// Hand-added like ANTHROPIC_API_KEY (2026-12-07): the key for the keyed IP hash (src/rate-limit.ts),
+	// set by the owner with `wrangler secret put IP_HASH_KEY`. Optional in the type: the code refuses to
+	// answer when it is missing rather than hash without it.
+	IP_HASH_KEY?: string;
 }
 declare namespace Cloudflare {
 	interface Env extends __BaseEnv_Env {}
@@ -25,7 +30,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "CHAT_DAILY_CEILING_USD" | "CHAT_MODEL" | "MCP_SERVER_URL" | "MCP_PUBLIC_URL" | "SITE_URL" | "CONSOLE_URL">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "CHAT_DAILY_CEILING_USD" | "CHAT_AGENT_DAILY_CEILING_USD" | "CHAT_MODEL" | "MCP_SERVER_URL" | "MCP_PUBLIC_URL" | "SITE_URL" | "CONSOLE_URL">> {}
 }
 
 // Begin runtime types

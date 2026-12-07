@@ -5,6 +5,8 @@ import {
   CHAT_DIGEST_STATEMENTS,
   CHAT_TODAY_SQL,
   sumUsd,
+  CHAT_QUOTES_SQL,
+  CHAT_AGENT_DAYS_SQL,
 } from "../server/lib/chat-digest.js";
 import { CALLS_FUNNEL_SQL, CHATS_CONVERSATIONS_SQL, CHATS_MESSAGES_SQL } from "../server/lib/chats.js";
 import { PAYMENTS_SQL, UNDELIVERED_SQL, type PaymentRow } from "../server/lib/payments.js";
@@ -102,8 +104,14 @@ function fakeChatEnv(opts: { fail?: boolean; noDb?: boolean } = {}) {
         declined_paid_calls: 0, unanswered_conversations: 1, closing_asked: 2, closing_answered: 1, generated_at: "2026-11-29T02:00:19.017Z",
       },
     ],
-    [CHAT_TODAY_SQL]: [{ conversations: 3, messages: 8, closing_asked: 5, closing_answered: 2 }],
-    [CHAT_COSTS_TODAY_SQL]: [{ cost_usd: "0.004215" }, { cost_usd: "0.0035" }, { cost_usd: "0.000001" }],
+    [CHAT_TODAY_SQL]: [{ conversations: 3, messages: 8, closing_asked: 5, closing_answered: 2, agent_closing_asked: 1, agent_closing_answered: 1 }],
+    [CHAT_COSTS_TODAY_SQL]: [
+      { cost_usd: "0.004215", channel: "widget" },
+      { cost_usd: "0.0035", channel: "mcp" },
+      { cost_usd: "0.000001", channel: "widget" },
+    ],
+    [CHAT_QUOTES_SQL]: [{ mcp_declined: 1, mcp_paid: 2, unmeasured: 4 }],
+    [CHAT_AGENT_DAYS_SQL]: [{ day: "2026-12-06", questions: 2, conversations: 2, monitor_questions: 3, asked_then_paid: 0 }],
   };
   const env = {
     ASSETS: { fetch: async () => new Response("static asset", { status: 200 }) },
@@ -132,12 +140,15 @@ describe("the console's chat digest function", () => {
         week_start: "2026-11-22T02:00:19.017Z", common_questions: ["what is SIU"], unmet_asks: [],
         declined_paid_calls: 0, unanswered_conversations: 1, closing_asked: 2, closing_answered: 1, generated_at: "2026-11-29T02:00:19.017Z",
       },
-      today: { conversations: 3, messages: 8, spent_usd: "0.007716" },
+      today: { conversations: 3, messages: 8, spent_usd: "0.007716", spent_widget_usd: "0.004216", spent_agents_usd: "0.0035" },
       closing: { asked: 5, answered: 2 },
+      closing_agents: { asked: 1, answered: 1 },
+      quotes_7d: { mcp_declined: 1, mcp_paid: 2, unmeasured: 4 },
+      agent_questions: [{ day: "2026-12-06", questions: 2, conversations: 2, monitor_questions: 3, asked_then_paid: 0 }],
     });
   });
 
-  it("runs only the three fixed SELECTs, and nothing the request says reaches the database", async () => {
+  it("runs only the five fixed SELECTs, and nothing the request says reaches the database", async () => {
     const { env, prepared } = fakeChatEnv();
     await worker.fetch(new Request("https://console.example/api/chat-digest?week=x%27%3B%20DROP%20TABLE%20messages"), env);
     expect([...prepared].sort()).toEqual([...CHAT_DIGEST_STATEMENTS].sort());

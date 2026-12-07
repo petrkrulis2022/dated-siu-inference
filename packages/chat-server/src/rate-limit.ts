@@ -75,10 +75,31 @@ export async function checkAndBumpDailyAskLimit(
   return { allowed: true };
 }
 
-/** SHA-256 of the real client IP — the raw address is never stored anywhere (D1's `ip_hash`
- * column, this KV key). Uses Web Crypto, available in the Workers runtime with no dependency. */
-export async function hashIp(ip: string): Promise<string> {
-  const bytes = new TextEncoder().encode(ip);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** Thrown when IP_HASH_KEY is not set: the chat then refuses to answer rather than fall back to a
+ * plain hash, which anyone could reverse (there are only about 4.3 billion IPv4 addresses). */
+export class IpHashKeyMissing extends Error {
+  constructor() {
+    super("IP_HASH_KEY is not set");
+    this.name = "IpHashKeyMissing";
+  }
+}
+
+/**
+ * HMAC-SHA-256 of the real client IP, keyed by the Worker secret IP_HASH_KEY (owner's decision,
+ * 2026-12-07; it was a plain SHA-256 until then). Used only in the KV rate-limit keys above, which
+ * expire within about a day; it is not stored with the conversation (conversations.ip_hash stays
+ * NULL). The raw address is never stored anywhere. Web Crypto, no dependency.
+ */
+export async function hashIp(ip: string, key: string | undefined): Promise<string> {
+  if (!key) throw new IpHashKeyMissing();
+  const encoder = new TextEncoder();
+  const hmacKey = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(key),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const mac = await crypto.subtle.sign("HMAC", hmacKey, encoder.encode(ip));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

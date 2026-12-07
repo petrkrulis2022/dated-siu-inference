@@ -5,11 +5,13 @@ import {
   AGENT_DAILY_LIMIT_REACHED,
   AGENT_SESSION_FULL,
   normaliseAgentAsk,
+  visitorTypeForAgent,
   type AgentAskResponse,
   type Channel,
 } from "../agent-ask.js";
 import { cors } from "hono/cors";
 import { callClaude } from "../anthropic-client.js";
+import { budgetFor } from "../chat-budget.js";
 import {
   isClosingAnswer,
   shouldAskClosingQuestion,
@@ -27,6 +29,7 @@ import {
   getWeekUserMessages,
   insertWeeklyDigest,
   markClosingAnswered,
+  markPaidCallFollowed,
   markStaleConversationsUnanswered,
   recordMessage,
   touchConversation,
@@ -43,6 +46,7 @@ import {
   checkAndBumpIpNewSessionLimit,
   checkSessionCap,
   hashIp,
+  IpHashKeyMissing,
 } from "../rate-limit.js";
 import { isValidSessionId } from "../session-id.js";
 import { runTurn } from "../turn.js";
@@ -64,7 +68,6 @@ const ALLOWED_ORIGINS = new Set([
 ]);
 const MAX_MESSAGE_LENGTH = 2000;
 const HISTORY_LIMIT = 20;
-const BUDGET_TRACKER_NAME = "global";
 const HEALTH_CACHE_KEY = "health:v1";
 
 const app = new Hono<{ Bindings: Env }>();
@@ -99,6 +102,14 @@ app.post("/chat", async (c) => {
     return c.json({ error: "invalid request" }, 400);
   }
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+  let ipHash: string;
+  try {
+    ipHash = await hashIp(ip, c.env.IP_HASH_KEY);
+  } catch (e) {
+    if (!(e instanceof IpHashKeyMissing)) throw e;
+    console.error("chat: IP_HASH_KEY is not set; refusing to answer rather than hash IPs without it");
+    return c.json({ error: "The chat is not available right now.", unavailable: true }, 503);
+  }
   const userAgent = c.req.header("User-Agent") ?? null;
   const originOrReferer = c.req.header("Origin") ?? c.req.header("Referer") ?? null;
   const outcome = await chatTurn(c.env, {
@@ -109,7 +120,7 @@ app.post("/chat", async (c) => {
       originOrReferer,
       expectedOrigin: [c.env.SITE_URL, MAIN_SITE_ORIGIN],
     }),
-    ipHash: await hashIp(ip),
+    ipHash,
     internalReason: internalReason(c.req.raw.headers),
     channel: "widget",
   });
@@ -120,6 +131,7 @@ interface TurnInput {
   sessionId: string;
   message: string;
   visitorType: string;
+  /** The keyed hash of the client IP: for the KV rate limits only, never stored with the conversation. */
   ipHash: string;
   internalReason: string | null;
   channel: Channel;
@@ -173,12 +185,12 @@ async function chatTurn(env: Env, t: TurnInput): Promise<TurnOutcome> {
     env.CHAT_DB,
     t.sessionId,
     t.visitorType,
-    t.ipHash,
     now.toISOString(),
     t.internalReason,
     t.channel,
   );
-  const answersClosingQuestion = isClosingAnswer(existing);
+  // Agents are not asked the closing question (2026-12-07), so none of their messages answers it.
+  const answersClosingQuestion = !agent && isClosingAnswer(existing);
   await recordMessage(
     env.CHAT_DB,
     t.sessionId,
@@ -191,11 +203,10 @@ async function chatTurn(env: Env, t: TurnInput): Promise<TurnOutcome> {
   );
   if (answersClosingQuestion) await markClosingAnswered(env.CHAT_DB, t.sessionId);
 
-  const budgetStub = env.CHAT_BUDGET.get(env.CHAT_BUDGET.idFromName(BUDGET_TRACKER_NAME));
-  const reservation = await budgetStub.reserve(
-    PER_TURN_RESERVATION_USD,
-    env.CHAT_DAILY_CEILING_USD,
-  );
+  // The website and agents each spend against their own share of the day's ceiling (../chat-budget.ts).
+  const budget = budgetFor(t.channel, env);
+  const budgetStub = env.CHAT_BUDGET.get(env.CHAT_BUDGET.idFromName(budget.tracker));
+  const reservation = await budgetStub.reserve(PER_TURN_RESERVATION_USD, budget.ceilingUsd);
 
   if (!reservation.allowed) {
     const reply = await indexOnlyReply(mcpUrls(env), t.message, "Today's chat budget has been reached.");
@@ -243,6 +254,7 @@ async function chatTurn(env: Env, t: TurnInput): Promise<TurnOutcome> {
     alreadyAsked: Boolean(existing?.closing_asked_at),
     visitorMessages: await countVisitorMessages(env.CHAT_DB, t.sessionId),
     quoteOffered: turn.quoteOffered,
+    channel: t.channel,
   });
   if (askClosing) reply = withClosingQuestion(reply);
 
@@ -260,7 +272,14 @@ async function agentAsk(env: Env, raw: unknown): Promise<AgentAskResponse> {
   if (!parsed.ok) return { status: "invalid", answer: parsed.error };
   const req = parsed.value;
   const sessionId = req.session_id ?? crypto.randomUUID();
-  const ipHash = await hashIp(req.client_ip ?? "unknown");
+  let ipHash: string;
+  try {
+    ipHash = await hashIp(req.client_ip ?? "unknown", env.IP_HASH_KEY);
+  } catch (e) {
+    if (!(e instanceof IpHashKeyMissing)) throw e;
+    console.error("chat: IP_HASH_KEY is not set; refusing an agent's question rather than hash its IP without it");
+    return { status: "unavailable", answer: "The assistant is not available right now. Please try again later.", session_id: sessionId };
+  }
   const daily = await checkAndBumpDailyAskLimit(env.CHAT_LIMITS, ipHash, new Date());
   if (!daily.allowed) {
     return { status: "limited", answer: AGENT_DAILY_LIMIT_REACHED, session_id: sessionId };
@@ -271,7 +290,8 @@ async function agentAsk(env: Env, raw: unknown): Promise<AgentAskResponse> {
   const outcome = await chatTurn(env, {
     sessionId,
     message: req.question,
-    visitorType: "agent",
+    // "agent", or "agent-monitor" when the payment server's 402 list names it a monitor (../agent-ask.ts).
+    visitorType: visitorTypeForAgent(req),
     ipHash,
     internalReason: internalReason(headers),
     channel: req.channel,
@@ -292,6 +312,17 @@ async function agentAsk(env: Env, raw: unknown): Promise<AgentAskResponse> {
 export class AgentAsk extends WorkerEntrypoint<Env> {
   async ask(request: unknown): Promise<AgentAskResponse> {
     return agentAsk(this.env, request);
+  }
+
+  /**
+   * The MCP session behind this ask conversation went on to make a paid call (../db.ts
+   * markPaidCallFollowed). The payment server calls it after the paid reply is sent; MCP
+   * conversations only. Anything that is not a session id is ignored.
+   */
+  async markPaidCallFollowed(sessionId: unknown): Promise<{ ok: boolean }> {
+    if (!isValidSessionId(sessionId)) return { ok: false };
+    await markPaidCallFollowed(this.env.CHAT_DB, sessionId);
+    return { ok: true };
   }
 }
 

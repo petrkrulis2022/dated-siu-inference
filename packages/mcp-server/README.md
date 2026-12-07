@@ -334,14 +334,24 @@ or `/v1/ask`, and are kept for 90 days like website chats.
   agent's User-Agent and IP it forwards are trusted for the limits. No binding: neither the tool nor
   the route is offered.
 - **Limits and cost.** The website chat's own: 20 messages and $0.05 a conversation, 5 new
-  conversations an hour per address, the shared daily ceiling (`CHAT_DAILY_CEILING_USD`, $3.00), plus
+  conversations an hour per address, and their own daily spending ceiling (`CHAT_AGENT_DAILY_CEILING_USD`, $1.00, split from the website's $3.00 on 2026-12-07 so agents cannot use up the website chat's budget; the website keeps $2.00), plus
   30 questions a day per address for agents. A question under 3 characters never reaches the model.
 - **Where an agent gets stuck, it is told.** A REST 402 keeps its x402 header unchanged and carries,
   in its body (empty before), a sentence on how to pay and a `help` pointer to `POST /v1/ask`; REST
   error replies carry the same `help`; an MCP tool error ends with "Questions: call ask_touchstone
   (free)."
+- **What is measured, and what is not (owner's review, 2026-12-07).** Agents are not asked the
+  website's closing question ("Would you pay for a quote…"): a model's polite answer is not demand.
+  What they do is measured instead: after a paid call in an MCP session, this Worker tells the chat
+  server over the binding (`markPaidCallFollowed`, after the reply, never on the payment's path), which
+  sets `paid_call_followed` on that session's ask conversation, so the console counts asked-then-paid
+  and real declines for MCP. A client the 402 list names as a monitor is passed as
+  `agent_class: "monitor"` and stored as the visitor label `agent-monitor`; unidentified bots still
+  count. The chat server keys its IP hash (HMAC, secret `IP_HASH_KEY`), uses it only in the rate-limit
+  counters and stores none with the conversation.
 - **Deploying.** The chat server first (it adds the entrypoint and needs migration
-  `0004_conversation_channel.sql`), then this Worker.
+  `0004_conversation_channel.sql`; since 2026-12-07 also the `IP_HASH_KEY` secret and migration
+  `0005_drop_conversation_ip_hashes.sql`), then this Worker.
 
 ### The standard x402 route (plain USDC, no Gateway deposit)
 

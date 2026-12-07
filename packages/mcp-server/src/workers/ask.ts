@@ -3,6 +3,7 @@ import { toolDescriptions } from "../server.js";
 import type { ToolName } from "../tools/run.js";
 import { ASK_TOOL, type AskAnswer, type AskFn } from "../tools/ask.js";
 import { INVALID_ARGUMENTS } from "./rest.js";
+import { classifyAgent, normaliseAgent } from "./challenge-agents.js";
 
 /**
  * The payment server's half of `ask_touchstone` (../tools/ask.ts): it forwards the question to the
@@ -14,6 +15,8 @@ import { INVALID_ARGUMENTS } from "./rest.js";
 /** The chat server's AgentAsk entrypoint, as this Worker sees it (an RPC stub). */
 export interface ChatAskBinding {
   ask(request: unknown): Promise<unknown>;
+  /** The MCP session behind an ask conversation made a paid call (chat server, 2026-12-07). */
+  markPaidCallFollowed?(sessionId: string): Promise<unknown>;
 }
 
 /** The public address agents use; the MCP agent has no request URL when its tools are built. */
@@ -93,6 +96,9 @@ export function askViaChat(
       user_agent: headers["user-agent"],
       client_ip: headers["cf-connecting-ip"],
       internal_header: (headers["x-touchstone-internal"] ?? "").trim() === "1",
+      // A known monitor by the 402 list (./challenge-agents.ts): it names itself as a monitor, probe or
+      // crawler, or links a published bot page. Only the label is passed; unidentified bots still count.
+      ...(isKnownMonitor(headers["user-agent"]) ? { agent_class: "monitor" as const } : {}),
       catalog: askCatalog(origin),
     };
     try {
@@ -106,4 +112,28 @@ export function askViaChat(
       };
     }
   };
+}
+
+/** A User-Agent the 402 list names as a monitor (the same list and rule as the 402 counts). */
+export function isKnownMonitor(userAgent: string | undefined): boolean {
+  return classifyAgent(normaliseAgent(userAgent), "") === "monitor";
+}
+
+/**
+ * After a paid call in an MCP session (owner's decision, 2026-12-07): tells the chat server that the
+ * session's ask conversation, if it has one, was followed by a paid call, so declines and
+ * asked-then-paid can be counted. Runs after the paid reply (waitUntil), never on the payment's path;
+ * the conversation id is derived exactly as askViaChat derives it, and nothing new is stored here.
+ * Never throws.
+ */
+export async function markAskFollowedByPaidCall(
+  binding: ChatAskBinding | undefined,
+  mcpSessionId: string | undefined,
+): Promise<void> {
+  if (!binding?.markPaidCallFollowed || !mcpSessionId) return;
+  try {
+    await binding.markPaidCallFollowed(await sessionIdFromMcpSession(mcpSessionId));
+  } catch (err) {
+    console.error(`[ask_touchstone] could not mark the paid call: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }

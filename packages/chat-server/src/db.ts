@@ -40,12 +40,13 @@ export async function getConversation(db: D1Database, sessionId: string): Promis
 }
 
 /** Creates the conversation row on a session's first message; otherwise a no-op — the message
- * count and last_message_at are advanced separately by touchConversation, after the reply. */
+ * count and last_message_at are advanced separately by touchConversation, after the reply. No IP
+ * hash is stored with the conversation (2026-12-07): ip_hash stays NULL; the keyed hash lives only in
+ * the rate-limit counters (./rate-limit.ts), which expire within about a day. */
 export async function ensureConversation(
   db: D1Database,
   sessionId: string,
   visitorType: string,
-  ipHash: string,
   nowIso: string,
   /** Why this is one of our own tests (./internal.ts), or null for a visitor. Internal chats are kept, hidden, uncounted and never deleted. */
   internalReason: string | null = null,
@@ -55,10 +56,10 @@ export async function ensureConversation(
   await db
     .prepare(
       `INSERT INTO conversations (session_id, visitor_type, ip_hash, started_at, last_message_at, message_count, quote_offered, paid_call_followed, ended_without_answer, internal, internal_reason, channel)
-       VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?)
+       VALUES (?, ?, NULL, ?, ?, 0, 0, 0, 0, ?, ?, ?)
        ON CONFLICT(session_id) DO NOTHING`,
     )
-    .bind(sessionId, visitorType, ipHash, nowIso, nowIso, internalReason ? 1 : 0, internalReason, channel)
+    .bind(sessionId, visitorType, nowIso, nowIso, internalReason ? 1 : 0, internalReason, channel)
     .run();
 }
 
@@ -109,16 +110,20 @@ export async function countVisitorMessages(db: D1Database, sessionId: string): P
   return row?.n ?? 0;
 }
 
-/** The closing question in a week: how often it was asked, and answered. */
+/** The closing question in a week, website widget only: how often it was asked, and answered.
+ * Agents are no longer asked (2026-12-07); the few agent answers before that are counted apart, in
+ * the console, never mixed with visitors'. */
+export const CLOSING_IN_WEEK_SQL =
+  "SELECT COUNT(*) AS asked, COALESCE(SUM(closing_answered), 0) AS answered FROM conversations " +
+  "WHERE internal = 0 AND channel = 'widget' AND closing_asked_at >= ? AND closing_asked_at < ?";
+
 export async function countClosingInWeek(
   db: D1Database,
   weekStartIso: string,
   weekEndIso: string,
 ): Promise<{ asked: number; answered: number }> {
   const row = await db
-    .prepare(
-      "SELECT COUNT(*) AS asked, COALESCE(SUM(closing_answered), 0) AS answered FROM conversations WHERE internal = 0 AND closing_asked_at >= ? AND closing_asked_at < ?",
-    )
+    .prepare(CLOSING_IN_WEEK_SQL)
     .bind(weekStartIso, weekEndIso)
     .first<{ asked: number; answered: number }>();
   return { asked: row?.asked ?? 0, answered: row?.answered ?? 0 };
@@ -191,11 +196,19 @@ export async function getWeekUserMessages(
   return results.map((r) => r.content);
 }
 
+/**
+ * Quotes offered with no paid call after, in MCP conversations only (2026-12-07). Only there can a
+ * paid call be tied to the conversation: the payment server sets paid_call_followed when the same MCP
+ * session pays (markPaidCallFollowed). Until then nothing set it, so this counted every quote as a
+ * decline. Website and REST conversations cannot be followed to a payment and are not counted here.
+ */
+export const DECLINED_PAID_CALLS_SQL =
+  "SELECT COUNT(*) as n FROM conversations WHERE internal = 0 AND channel = 'mcp' AND quote_offered = 1 " +
+  "AND paid_call_followed = 0 AND last_message_at >= ? AND last_message_at < ?";
+
 export async function countDeclinedPaidCalls(db: D1Database, weekStartIso: string, weekEndIso: string): Promise<number> {
   const row = await db
-    .prepare(
-      "SELECT COUNT(*) as n FROM conversations WHERE internal = 0 AND quote_offered = 1 AND paid_call_followed = 0 AND last_message_at >= ? AND last_message_at < ?",
-    )
+    .prepare(DECLINED_PAID_CALLS_SQL)
     .bind(weekStartIso, weekEndIso)
     .first<{ n: number }>();
   return row?.n ?? 0;
@@ -238,4 +251,17 @@ export async function deleteOldConversations(db: D1Database, cutoffIso: string):
     .bind(cutoffIso)
     .run();
   await db.prepare("DELETE FROM conversations WHERE internal = 0 AND last_message_at < ?").bind(cutoffIso).run();
+}
+
+/**
+ * The same MCP session that asked a question made a paid call (owner's decision, 2026-12-07). Called
+ * by the payment server over the AgentAsk binding after the paid reply is sent, never on the payment's
+ * path. MCP conversations only: a REST or website conversation has no session to follow. A session
+ * that paid before it ever asked has no conversation yet, so nothing is marked: asked, then paid.
+ */
+export const MARK_PAID_CALL_FOLLOWED_SQL =
+  "UPDATE conversations SET paid_call_followed = 1 WHERE session_id = ? AND channel = 'mcp' AND paid_call_followed = 0";
+
+export async function markPaidCallFollowed(db: D1Database, sessionId: string): Promise<void> {
+  await db.prepare(MARK_PAID_CALL_FOLLOWED_SQL).bind(sessionId).run();
 }

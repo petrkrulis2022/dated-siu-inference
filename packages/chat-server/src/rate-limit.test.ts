@@ -6,6 +6,7 @@ import {
   checkAndBumpIpNewSessionLimit,
   checkSessionCap,
   hashIp,
+  IpHashKeyMissing,
 } from "./rate-limit.js";
 
 /** A real Workers KV `get(key)` returns a raw string; `get(key, "json")` returns it parsed —
@@ -69,15 +70,39 @@ describe("checkAndBumpIpNewSessionLimit", () => {
   });
 });
 
-describe("hashIp", () => {
-  it("produces a stable, non-reversible-looking hex digest", async () => {
-    const hash = await hashIp("203.0.113.7");
+describe("hashIp (keyed, 2026-12-07)", () => {
+  const KEY = "test-key-not-a-real-secret";
+  const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const enc = new TextEncoder();
+  const hmac = async (key: string, data: string) =>
+    hex(
+      await crypto.subtle.sign(
+        "HMAC",
+        await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]),
+        enc.encode(data),
+      ),
+    );
+  const sha256 = async (data: string) => hex(await crypto.subtle.digest("SHA-256", enc.encode(data)));
+
+  it("is HMAC-SHA-256 under the key: stable for one key, different under another", async () => {
+    const hash = await hashIp("203.0.113.7", KEY);
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(hash).toBe(await hashIp("203.0.113.7"));
+    expect(hash).toBe(await hmac(KEY, "203.0.113.7"));
+    expect(hash).toBe(await hashIp("203.0.113.7", KEY));
+    expect(hash).not.toBe(await hashIp("203.0.113.7", "another-key"));
+  });
+
+  it("is no longer the plain SHA-256 anyone could reverse by trying every IPv4 address", async () => {
+    expect(await hashIp("203.0.113.7", KEY)).not.toBe(await sha256("203.0.113.7"));
   });
 
   it("hashes different IPs to different digests", async () => {
-    expect(await hashIp("203.0.113.7")).not.toBe(await hashIp("203.0.113.8"));
+    expect(await hashIp("203.0.113.7", KEY)).not.toBe(await hashIp("203.0.113.8", KEY));
+  });
+
+  it("fails closed without the key, never falling back to an unkeyed hash", async () => {
+    await expect(hashIp("203.0.113.7", undefined)).rejects.toBeInstanceOf(IpHashKeyMissing);
+    await expect(hashIp("203.0.113.7", "")).rejects.toBeInstanceOf(IpHashKeyMissing);
   });
 });
 
