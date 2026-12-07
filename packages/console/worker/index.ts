@@ -13,7 +13,7 @@ import {
   type ChatsReport,
   type FunnelReport,
 } from "../server/lib/chats.js";
-import { PAYMENTS_SQL, summarisePayments, type PaymentRow } from "../server/lib/payments.js";
+import { PAYMENTS_SQL, summarisePayments, type PaymentRow, UNDELIVERED_SQL, type UndeliveredRow } from "../server/lib/payments.js";
 
 /**
  * The console's one server-side piece: a Cloudflare Pages function ("advanced mode": this file is
@@ -69,7 +69,14 @@ async function payments(env: Env): Promise<Response> {
     // No detail: the failure text can name the database and its tables.
     return json({ error: "The payment log could not be read just now." }, 502);
   }
-  return json(summarisePayments(rows), 200);
+  // Payments settled without a result (2026-12-07): best-effort, so a missing table never hides the rest.
+  let undelivered: UndeliveredRow[];
+  try {
+    undelivered = (await env.SETTLEMENTS.prepare(UNDELIVERED_SQL).all()).results as UndeliveredRow[];
+  } catch {
+    undelivered = [];
+  }
+  return json(summarisePayments(rows, new Date(), undelivered), 200);
 }
 
 async function chatDigest(env: Env): Promise<Response> {

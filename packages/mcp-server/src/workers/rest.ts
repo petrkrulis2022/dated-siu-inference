@@ -51,7 +51,8 @@ interface ExecutionContextLike {
 
 /** x402 v2: the signed payment rides in this header (Circle's middleware and ../self-settled.ts read the same one). */
 const PAYMENT_HEADER = "payment-signature";
-const PAYWALL_TIMEOUT_MS = 25_000;
+/** Room for the facilitator's verify and settle plus the receipt wait (../payment-guards.ts CONFIRM_TIMEOUT_MS, 30 s). */
+const PAYWALL_TIMEOUT_MS = 45_000;
 
 export const INVALID_ARGUMENTS: Record<ToolName, string> = {
   get_index: "get_index takes optional string parameters date and version.",

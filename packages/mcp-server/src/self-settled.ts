@@ -45,6 +45,11 @@ export interface SelfSettledNetwork {
    * networks have no such floor — Gateway settles many payments in one transaction.
    */
   minimumPriceUsd: string;
+  /**
+   * More RPCs to read a settlement back from, asked alongside the main one (2026-12-07: one public RPC
+   * was not enough once). Public endpoints with no key.
+   */
+  fallbackRpcUrls?: readonly string[];
   /** The chain's gas token, for the self-settling wallet client. Absent means KITE (Kite's networks). */
   nativeCurrency?: { name: string; symbol: string; decimals: number };
   /**
@@ -122,6 +127,7 @@ export const BASE_MAINNET_USDC: SelfSettledNetwork = {
   chainId: 8453,
   name: "Base, plain USDC (standard x402, no Gateway deposit)",
   rpcUrl: "https://mainnet.base.org",
+  fallbackRpcUrls: ["https://base-rpc.publicnode.com"],
   asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   decimals: 6,
   eip712: { name: "USD Coin", version: "2" },
@@ -136,6 +142,7 @@ export const BASE_SEPOLIA_USDC: SelfSettledNetwork = {
   chainId: 84532,
   name: "Base Sepolia, plain USDC (standard x402, no Gateway deposit)",
   rpcUrl: "https://sepolia.base.org",
+  fallbackRpcUrls: ["https://base-sepolia-rpc.publicnode.com"],
   asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
   decimals: 6,
   eip712: { name: "USDC", version: "2" },

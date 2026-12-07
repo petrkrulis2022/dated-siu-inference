@@ -3,6 +3,7 @@ import { PROFILES, type NetworkProfile } from "../networks.js";
 import { createSelfSettler, type SelfSettledNetwork, type SelfSettler } from "../self-settled.js";
 import { cdpSupported, createCdpSettler } from "../cdp-facilitator.js";
 import { d1NonceStore, guardedSettler } from "../payment-guards.js";
+import { recordUndelivered } from "./undelivered.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { createRouteGuard, emailAlerts, type StandardSettler } from "./route-guard.js";
 import { commodityPrintOfRecord } from "../siu-price-402.js";
@@ -142,6 +143,7 @@ function buildPaywall(
   });
   const rpcFor = (n: SelfSettledNetwork) =>
     n.network === "eip155:8453" && env.BASE_RPC_URL ? env.BASE_RPC_URL : n.rpcUrl;
+  const settlements = env.SETTLEMENTS;
   const makeStandard: MakeStandardSettler = (n, kind) => {
     // No settlement database means no nonce check: the route is not offered (fail closed).
     if (!env.SETTLEMENTS) return undefined;
@@ -153,14 +155,23 @@ function buildPaywall(
           })
         : createSelfSettler(n, env.BASE_GAS_SETTLER_PRIVATE_KEY as string);
     return guardedSettler(inner, {
-      rpcUrl: rpcFor(n),
+      rpcUrls: settlementRpcUrls(n, env),
       nonces: d1NonceStore(env.SETTLEMENTS as never),
-      onUnconfirmed: ({ transaction, reason }) =>
-        void alerts.alert(
-          `unconfirmed-${transaction}`,
+      // Recorded at once and re-checked every 15 minutes (./undelivered.ts), which emails the verdict.
+      onUnconfirmed: async (detail) => {
+        try {
+          await recordUndelivered(settlements as never, detail, new Date());
+        } catch {
+          console.error(`[undelivered] could not record ${detail.transaction}`);
+        }
+        await alerts.alert(
+          `unconfirmed-${detail.transaction}`,
           "Touchstone: a standard-route payment was not confirmed",
-          `A settlement went out but could not be confirmed, so its result was not served: ${reason}. Transaction ${transaction}. Check it on Basescan; if it paid, the buyer paid without a result.`,
-        ),
+          `A settlement went out but could not be confirmed in time, so its result was not served: ${detail.reason}. ` +
+            `Transaction ${detail.transaction}, payer ${detail.payer}. It is recorded in undelivered_settlements; the server ` +
+            `re-checks it on the chain every 15 minutes and emails whether the buyer actually paid.`,
+        );
+      },
     });
   };
   const options = paywallOptionsFor(
@@ -243,4 +254,22 @@ export function restPaywallFor(profile: NetworkProfile, env: WorkerEnv): Paywall
     restCache.set(profile, paywall);
   }
   return paywall;
+}
+
+/**
+ * Every RPC a standard-route settlement is read back from (2026-12-07): BASE_RPC_URL (or the network's
+ * own) first, then its public backups, asked in parallel. Also used by the 15-minute re-check.
+ */
+export function settlementRpcUrls(n: SelfSettledNetwork, env: Pick<WorkerEnv, "BASE_RPC_URL">): string[] {
+  const main = n.network === "eip155:8453" && env.BASE_RPC_URL ? env.BASE_RPC_URL : n.rpcUrl;
+  return [...new Set([main, ...(n.fallbackRpcUrls ?? [])])];
+}
+
+/** The same, by CAIP-2 network, for records the re-check reads; empty for a network the route never offers. */
+export function settlementRpcUrlsFor(network: string, env: Pick<WorkerEnv, "BASE_RPC_URL">): string[] {
+  for (const config of Object.values(PROFILES)) {
+    const n = config.standardRoute.find((s) => s.network === network);
+    if (n) return settlementRpcUrls(n, env);
+  }
+  return [];
 }

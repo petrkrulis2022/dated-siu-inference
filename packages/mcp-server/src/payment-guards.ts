@@ -114,52 +114,143 @@ export interface Confirmation {
   effectiveGasPriceWei: string;
 }
 
-/** Reads a settlement back from the chain (3). Throws, or returns undefined, when it is not a confirmed payment. */
-export type ConfirmOnChain = (check: {
-  rpcUrl: string;
+/** What a settlement's transaction says about the payment. */
+export interface SettlementCheck {
   transaction: string;
   asset: string;
   from: string;
   to: string;
   minValue: bigint;
-}) => Promise<Confirmation | undefined>;
+}
+
+/** Reads a settlement back from the chain (3). Throws, or returns undefined, when it is not a confirmed payment. */
+export type ConfirmOnChain = (
+  check: SettlementCheck & {
+    /** Every RPC to ask, in parallel; the first that has the receipt decides (2026-12-07). */
+    rpcUrls: readonly string[];
+  },
+) => Promise<Confirmation | undefined>;
+
+/** One look at the chain: the receipt paid the treasury, the transaction failed or paid someone else, or no RPC has it yet. */
+export type ReceiptState =
+  | ({ state: "paid" } & Confirmation)
+  | { state: "not-paid" }
+  | { state: "pending" };
+
+/** The parts of a receipt the checks read (viem's TransactionReceipt has them). */
+export interface ReceiptLike {
+  status: "success" | "reverted";
+  gasUsed: bigint;
+  effectiveGasPrice: bigint;
+  logs: readonly { address: string; topics: readonly string[]; data: string }[];
+}
+
+/** Fetches a receipt from one RPC; rejects when that RPC does not have it (yet) or fails. */
+export type GetReceipt = (rpcUrl: string, transaction: string) => Promise<ReceiptLike>;
+
+const viemGetReceipt: GetReceipt = async (rpcUrl, transaction) => {
+  const client = createPublicClient({ transport: http(rpcUrl, { timeout: 5_000, retryCount: 0 }) });
+  return (await client.getTransactionReceipt({ hash: transaction as Hash })) as unknown as ReceiptLike;
+};
 
 const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 
-/** How long to wait for the settlement's receipt: inside the routes' 25-second paywall limit. */
-const CONFIRM_TIMEOUT_MS = 15_000;
-
-export const confirmOverRpc: ConfirmOnChain = async ({ rpcUrl, transaction, asset, from, to, minValue }) => {
-  const client = createPublicClient({ transport: http(rpcUrl) });
-  const receipt = await client.waitForTransactionReceipt({
-    hash: transaction as Hash,
-    timeout: CONFIRM_TIMEOUT_MS,
-    pollingInterval: 1_000,
-    retryCount: 8,
-  });
-  if (receipt.status !== "success") return undefined;
-  const logs = parseEventLogs({ abi: [TRANSFER], logs: receipt.logs });
+/**
+ * One look at a settlement on every RPC at once (2026-12-07): until then a single public RPC was
+ * polled, and on 2026-12-07 a payment that had landed was not seen within the wait, so a buyer paid
+ * without a result. Any one RPC that has the receipt decides.
+ */
+export async function checkSettlementOnce(
+  rpcUrls: readonly string[],
+  check: SettlementCheck,
+  getReceipt: GetReceipt = viemGetReceipt,
+): Promise<ReceiptState> {
+  let receipt: ReceiptLike;
+  try {
+    receipt = await Promise.any(rpcUrls.map((url) => getReceipt(url, check.transaction)));
+  } catch {
+    return { state: "pending" };
+  }
+  if (receipt.status !== "success") return { state: "not-paid" };
+  const logs = parseEventLogs({ abi: [TRANSFER], logs: receipt.logs as never });
   const paid = logs.some(
     (l) =>
-      getAddress(l.address) === getAddress(asset) &&
-      getAddress(l.args.from) === getAddress(from) &&
-      getAddress(l.args.to) === getAddress(to) &&
-      l.args.value >= minValue,
+      getAddress(l.address) === getAddress(check.asset) &&
+      getAddress(l.args.from) === getAddress(check.from) &&
+      getAddress(l.args.to) === getAddress(check.to) &&
+      l.args.value >= check.minValue,
   );
-  if (!paid) return undefined;
+  if (!paid) return { state: "not-paid" };
   return {
+    state: "paid",
     gasUsed: receipt.gasUsed.toString(),
     effectiveGasPriceWei: receipt.effectiveGasPrice.toString(),
   };
-};
+}
+
+/** The confirmation ran out of time with no RPC having the receipt. */
+export class ConfirmTimeoutError extends Error {
+  override name = "ConfirmTimeoutError";
+  constructor() {
+    super("no RPC had the settlement's receipt within the wait");
+  }
+}
+
+/**
+ * How long to wait for the settlement's receipt (2026-12-07: 15 s was too short once): inside the
+ * routes' 45-second paywall limit (./workers/rest.ts, ./workers/index.ts), with room for the
+ * facilitator's own verify and settle calls before it.
+ */
+export const CONFIRM_TIMEOUT_MS = 30_000;
+const CONFIRM_POLL_MS = 1_000;
+
+/** A ConfirmOnChain that polls every RPC once a second until the receipt is seen or the wait runs out. */
+export function confirmWith(
+  getReceipt: GetReceipt,
+  timing: { timeoutMs: number; pollMs: number; clock?: () => number; sleep?: (ms: number) => Promise<void> },
+): ConfirmOnChain {
+  const clock = timing.clock ?? (() => Date.now());
+  const sleep = timing.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  return async ({ rpcUrls, ...check }) => {
+    const deadline = clock() + timing.timeoutMs;
+    for (;;) {
+      const r = await checkSettlementOnce(rpcUrls, check, getReceipt);
+      if (r.state === "paid") return { gasUsed: r.gasUsed, effectiveGasPriceWei: r.effectiveGasPriceWei };
+      if (r.state === "not-paid") return undefined;
+      if (clock() + timing.pollMs >= deadline) throw new ConfirmTimeoutError();
+      await sleep(timing.pollMs);
+    }
+  };
+}
+
+export const confirmOverRpc: ConfirmOnChain = confirmWith(viemGetReceipt, {
+  timeoutMs: CONFIRM_TIMEOUT_MS,
+  pollMs: CONFIRM_POLL_MS,
+});
+
+/** What the guard knows about a settlement it could not confirm: enough to record it and look again later. */
+export interface UnconfirmedSettlement {
+  transaction: string;
+  payer: string;
+  reason: string;
+  network: string;
+  asset: string;
+  payTo: string;
+  /** The amount the 402 asked, in the asset's smallest unit. */
+  amount: string;
+}
 
 export interface GuardOptions {
-  rpcUrl: string;
+  /** RPCs to read the settlement back from, asked in parallel. */
+  rpcUrls: readonly string[];
   nonces: NonceStore;
   confirm?: ConfirmOnChain;
   now?: () => Date;
-  /** Told when a settlement went out but could not be confirmed: money may have moved without a result. */
-  onUnconfirmed?: (detail: { transaction: string; payer: string; reason: string }) => void;
+  /**
+   * Told when a settlement went out but could not be confirmed: money may have moved without a result.
+   * Awaited before the reply, so its record and alert are not lost when the response ends; it must not throw.
+   */
+  onUnconfirmed?: (detail: UnconfirmedSettlement) => void | Promise<void>;
 }
 
 /** Wraps any settler with checks 1–3. */
@@ -205,7 +296,7 @@ export function guardedSettler(inner: SelfSettler, opts: GuardOptions): SelfSett
       let reason = "the settlement transaction did not pay the treasury";
       try {
         confirmed = await confirm({
-          rpcUrl: opts.rpcUrl,
+          rpcUrls: opts.rpcUrls,
           transaction: outcome.transaction,
           asset: requirements.asset,
           from: a.from,
@@ -216,7 +307,19 @@ export function guardedSettler(inner: SelfSettler, opts: GuardOptions): SelfSett
         reason = `the settlement was not confirmed in time (${err instanceof Error ? err.name : "error"})`;
       }
       if (!confirmed) {
-        opts.onUnconfirmed?.({ transaction: outcome.transaction, payer: outcome.payer, reason });
+        try {
+          await opts.onUnconfirmed?.({
+            transaction: outcome.transaction,
+            payer: outcome.payer || a.from,
+            reason,
+            network: requirements.network,
+            asset: requirements.asset,
+            payTo: requirements.payTo,
+            amount: requirements.amount,
+          });
+        } catch {
+          // Recording and alerting are best-effort; the refusal below stands either way.
+        }
         return { ok: false, reason: `${reason}; the result was not served (transaction ${outcome.transaction})` };
       }
       return { ...outcome, unconfirmed: false, ...confirmed };

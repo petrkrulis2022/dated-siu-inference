@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { UNDELIVERED_RECHECK_CRON } from "./undelivered.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,8 +96,8 @@ describe("reconcileGatewayBatches", () => {
 });
 
 describe("the schedule", () => {
-  it("wrangler.jsonc runs the job daily, beside the Monday report", () => {
+  it("wrangler.jsonc runs the job daily, beside the Monday report and the 15-minute re-check", () => {
     const config = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../wrangler.jsonc"), "utf8");
-    expect(config).toContain(`"crons": ["7 7 * * 1", "${DAILY_RECONCILE_CRON}"]`);
+    expect(config).toContain(`"crons": ["7 7 * * 1", "${DAILY_RECONCILE_CRON}", "${UNDELIVERED_RECHECK_CRON}"]`);
   });
 });

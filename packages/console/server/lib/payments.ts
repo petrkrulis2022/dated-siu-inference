@@ -58,6 +58,49 @@ export const PAYMENTS_SQL =
   "SELECT id, at, tool, network, route, amount, payer, reference, batch_tx, traffic, via " +
   `FROM settlements_classified ORDER BY at DESC, id DESC LIMIT ${PAYMENTS_ROW_LIMIT + 1}`;
 
+/**
+ * Payments that settled without their result being served (2026-12-07; the payment server's
+ * undelivered_settlements table, packages/mcp-server/src/workers/undelivered.ts). A second constant
+ * SELECT, read best-effort: a database without the table shows none.
+ */
+export const UNDELIVERED_SQL =
+  "SELECT tx, network, payer, amount, status, noticed_at, refund_tx FROM undelivered_settlements " +
+  "ORDER BY noticed_at DESC LIMIT 100";
+
+export interface UndeliveredRow {
+  tx: unknown;
+  network: unknown;
+  payer: unknown;
+  amount: unknown;
+  status: unknown;
+  noticed_at: unknown;
+  refund_tx: unknown;
+}
+
+export interface UndeliveredLine {
+  tx: string;
+  network: string;
+  payer: string;
+  /** USDC, from the amount in smallest units (6 decimals on the standard route). */
+  usdc: string;
+  /** unconfirmed (being re-checked), paid_not_delivered, not_paid or refunded. */
+  status: string;
+  noticedAt: string;
+  refundTx: string | null;
+}
+
+export function summariseUndelivered(rows: readonly UndeliveredRow[]): UndeliveredLine[] {
+  return rows.map((r) => ({
+    tx: String(r.tx ?? ""),
+    network: String(r.network ?? ""),
+    payer: String(r.payer ?? ""),
+    usdc: atomicToDecimal(String(r.amount ?? ""), MICRO) ?? String(r.amount ?? ""),
+    status: String(r.status ?? ""),
+    noticedAt: String(r.noticed_at ?? ""),
+    refundTx: r.refund_tx === null || r.refund_tx === undefined ? null : String(r.refund_tx),
+  }));
+}
+
 export interface Group {
   key: string;
   label: string;
@@ -134,6 +177,8 @@ export interface PaymentsReport {
     byNetwork: { network: string; chain: string; asset: string; calls: number; amount: string }[];
   };
   latest: PaymentLine[];
+  /** Payments that settled without a result, newest first. */
+  undelivered: UndeliveredLine[];
 }
 
 const LATEST_LINES = 100;
@@ -188,7 +233,11 @@ function dayKey(iso: string): string {
   return new Date(iso).toISOString().slice(0, 10);
 }
 
-export function summarisePayments(rows: readonly PaymentRow[], now: Date = new Date()): PaymentsReport {
+export function summarisePayments(
+  rows: readonly PaymentRow[],
+  now: Date = new Date(),
+  undeliveredRows: readonly UndeliveredRow[] = [],
+): PaymentsReport {
   const truncated = rows.length > PAYMENTS_ROW_LIMIT;
   const read = truncated ? rows.slice(0, PAYMENTS_ROW_LIMIT) : rows;
 
@@ -272,5 +321,6 @@ export function summarisePayments(rows: readonly PaymentRow[], now: Date = new D
       })),
     },
     latest: lines.slice(0, LATEST_LINES),
+    undelivered: summariseUndelivered(undeliveredRows),
   };
 }

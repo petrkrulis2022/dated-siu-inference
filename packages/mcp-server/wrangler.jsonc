@@ -60,7 +60,11 @@
 
   // Mondays 07:07 UTC: the report for the Monday-to-Monday week that just ended.
   // Daily 03:37 UTC: Gateway reconciliation, filling each payment's batch transaction (src/workers/reconcile.ts).
-  "triggers": { "crons": ["7 7 * * 1", "37 3 * * *"] },
+  // Every 15 minutes: payments that settled but were not served, re-checked on the chain (src/workers/undelivered.ts).
+  "triggers": { "crons": ["7 7 * * 1", "37 3 * * *", "*/15 * * * *"] },
+  // Workers Logs (2026-12-07): the console lines this Worker writes, kept so an incident has a visible
+  // cause. They carry no keys, payment payloads or IP addresses.
+  "observability": { "enabled": true },
 
   // Custom Domains route every path on the hostname to this Worker automatically — no wildcard
   // or path segment is allowed in the pattern (unlike a plain Route).
