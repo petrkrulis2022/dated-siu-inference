@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PAID_TOOL_PRICES_USD } from "@touchstone/print";
-import { askCatalog, askViaChat, sessionIdFromMcpSession, type ChatAskBinding } from "./ask.js";
+import { askCatalog, askViaChat, isKnownMonitor, markAskFollowedByPaidCall, sessionIdFromMcpSession, type ChatAskBinding } from "./ask.js";
 
 const SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -83,5 +83,52 @@ describe("askViaChat", () => {
     expect(await down?.({ question: "Anyone there?" }, {})).toMatchObject({ status: "unavailable" });
     const odd = askViaChat(binding({ nonsense: true }).b, "https://mcp.example", "rest");
     expect(await odd?.({ question: "Anyone there?" }, {})).toMatchObject({ status: "unavailable" });
+  });
+});
+
+describe("known monitors are labelled, by the 402 list (2026-12-07)", () => {
+  it("passes agent_class monitor for a client that names itself one, and nothing for anyone else", async () => {
+    const { b, requests } = binding({ status: "answered", answer: "ok" });
+    const ask = askViaChat(b, "https://mcp.example", "mcp");
+    await ask?.({ question: "test" }, { "user-agent": "x402station/0.1 (+https://x402station.io) uptime-probe" });
+    await ask?.({ question: "test" }, { "user-agent": "my-buyer-agent/1.0" });
+    await ask?.({ question: "test" }, {});
+    expect(requests[0]?.agent_class).toBe("monitor");
+    expect(requests[1]).not.toHaveProperty("agent_class");
+    expect(requests[2]).not.toHaveProperty("agent_class");
+    expect(String(requests[0]?.user_agent)).toContain("x402station");
+  });
+
+  it("uses the 402 list's own rule: a published bot page or a self-description counts, a generic client does not", () => {
+    expect(isKnownMonitor("Mozilla/5.0 (compatible; ZeroBot/1.0; +https://zero.xyz/bot)")).toBe(true);
+    expect(isKnownMonitor("KertivoStatus/1.0 (unpaid x402 uptime probe)")).toBe(true);
+    expect(isKnownMonitor("node")).toBe(false);
+    expect(isKnownMonitor(undefined)).toBe(false);
+    expect(isKnownMonitor("touchstone-internal-test")).toBe(false); // ours: the chat server marks it internal
+  });
+});
+
+describe("markAskFollowedByPaidCall (asked, then paid, 2026-12-07)", () => {
+  it("marks the conversation askViaChat would have used for that MCP session", async () => {
+    const marked: string[] = [];
+    const b: ChatAskBinding = { ask: async () => ({}), markPaidCallFollowed: async (id) => void marked.push(id) };
+    await markAskFollowedByPaidCall(b, "s-1");
+    expect(marked).toEqual([await sessionIdFromMcpSession("s-1")]);
+  });
+
+  it("does nothing without a session or the method, and never throws", async () => {
+    const calls: string[] = [];
+    const b: ChatAskBinding = { ask: async () => ({}), markPaidCallFollowed: async (id) => void calls.push(id) };
+    await markAskFollowedByPaidCall(b, undefined);
+    await markAskFollowedByPaidCall(undefined, "s-1");
+    await markAskFollowedByPaidCall({ ask: async () => ({}) }, "s-1");
+    expect(calls).toEqual([]);
+    const failing: ChatAskBinding = {
+      ask: async () => ({}),
+      markPaidCallFollowed: async () => {
+        throw new Error("no such method");
+      },
+    };
+    await expect(markAskFollowedByPaidCall(failing, "s-1")).resolves.toBeUndefined();
   });
 });

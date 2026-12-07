@@ -1,9 +1,4 @@
-import {
-  CHAT_COSTS_TODAY_SQL,
-  CHAT_DIGEST_SQL,
-  CHAT_TODAY_SQL,
-  summariseChatDigest,
-} from "../server/lib/chat-digest.js";
+import { CHAT_DIGEST_STATEMENTS, summariseChatDigest } from "../server/lib/chat-digest.js";
 import {
   CALLS_FUNNEL_SQL,
   CHATS_CONVERSATIONS_SQL,
@@ -85,16 +80,16 @@ async function chatDigest(env: Env): Promise<Response> {
     return json({ error: "The chat database is not connected to this deployment." }, 503);
   }
   try {
-    const [digest, today, costs] = await Promise.all(
-      [CHAT_DIGEST_SQL, CHAT_TODAY_SQL, CHAT_COSTS_TODAY_SQL].map(
-        async (sql) => (await db.prepare(sql).all()).results,
-      ),
+    const [digest, today, costs, quotes, agentDays] = await Promise.all(
+      CHAT_DIGEST_STATEMENTS.map(async (sql) => (await db.prepare(sql).all()).results),
     );
     return json(
       summariseChatDigest(
         digest as Record<string, unknown>[],
         today as Record<string, unknown>[],
-        costs as { cost_usd: string }[],
+        costs as { cost_usd: string; channel?: string }[],
+        quotes as Record<string, unknown>[],
+        agentDays as Record<string, unknown>[],
       ),
       200,
     );

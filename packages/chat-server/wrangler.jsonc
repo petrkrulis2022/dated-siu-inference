@@ -5,7 +5,7 @@
   "compatibility_date": "2026-08-24",
   "compatibility_flags": ["nodejs_compat"],
 
-  // ChatBudgetTracker is the one hard limit — the global daily $ cap, atomic check-and-increment
+  // ChatBudgetTracker is the one hard limit — a daily $ cap, atomic check-and-increment
   // before every LLM call, same discipline as PUBLISH_SPEND_CEILING_USD. Per-session and per-IP
   // limits are soft (CHAT_LIMITS KV below) — abuse deterrents, not budget precision, so KV's
   // eventual consistency is an acceptable tradeoff there in exchange for not needing a second DO.
@@ -37,10 +37,14 @@
   "routes": [{ "pattern": "chat.touchstoneassay.com", "custom_domain": true }],
 
   // TOUCHSTONE_ATTESTATION_KEY-style separation: this Worker signs nothing, anchors nothing,
-  // moves no funds. Its only secret is ANTHROPIC_API_KEY (`wrangler secret put`), which can only
-  // ever spend against CHAT_DAILY_CEILING_USD below.
+  // moves no funds. Its secrets (`wrangler secret put`, never in this file): ANTHROPIC_API_KEY, which
+  // can only ever spend against the two ceilings below, and IP_HASH_KEY, the key for the keyed hash
+  // of client IPs in the rate-limit counters (src/rate-limit.ts; without it the chat refuses to answer).
   "vars": {
-    "CHAT_DAILY_CEILING_USD": "3.00",
+    // The day's $3.00, split (owner's decision, 2026-12-07; src/chat-budget.ts): the website widget,
+    // and agents' questions (ask_touchstone, POST /v1/ask), so agents cannot use up the website's.
+    "CHAT_DAILY_CEILING_USD": "2.00",
+    "CHAT_AGENT_DAILY_CEILING_USD": "1.00",
     "CHAT_MODEL": "claude-haiku-4-5-20251001",
     // This Worker's own get_index lookups and health check, tagged so the MCP server's weekly
     // report counts them as Touchstone's own traffic (src/workers/index.ts, McpUrls).

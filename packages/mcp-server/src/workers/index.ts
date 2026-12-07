@@ -21,7 +21,7 @@ import { recordChallenge, recordPaidInSession } from "./siu-measures.js";
 import { DAILY_RECONCILE_CRON, reconcileGatewayBatches } from "./reconcile.js";
 import { siuPricedFrom } from "../siu-price-402.js";
 import { createRestApp } from "./rest.js";
-import { askViaChat } from "./ask.js";
+import { askViaChat, markAskFollowedByPaidCall } from "./ask.js";
 import { recheckUndelivered, UNDELIVERED_RECHECK_CRON } from "./undelivered.js";
 import { d1RefundLookup } from "./refunds.js";
 import { emailAlerts } from "./route-guard.js";
@@ -236,7 +236,11 @@ app.post("/mcp", async (c) => {
       profileConfig.selfSettled.map((n) => n.network),
       channel,
     );
-    if (payment?.network) recordPaidInSession(c.env, c.executionCtx, toolName, profile, sessionId, channel);
+    if (payment?.network) {
+      recordPaidInSession(c.env, c.executionCtx, toolName, profile, sessionId, channel);
+      // Asked, then paid: marks the session's ask_touchstone conversation, if any (./ask.ts), after the reply.
+      c.executionCtx.waitUntil(markAskFollowedByPaidCall(c.env.CHAT, sessionId));
+    }
   }
 
   const tMcp0 = Date.now();

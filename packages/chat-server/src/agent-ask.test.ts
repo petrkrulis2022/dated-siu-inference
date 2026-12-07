@@ -54,3 +54,20 @@ describe("normaliseAgentAsk", () => {
     expect(r.ok && r.value.internal_header).toBe(false);
   });
 });
+
+describe("the monitor label from the payment server (2026-12-07)", () => {
+  const base = { question: "Which tool gives a quote?", channel: "mcp", catalog: "tools..." };
+
+  it("keeps agent_class only when it is exactly monitor", async () => {
+    const { visitorTypeForAgent, MONITOR_VISITOR, AGENT_VISITOR } = await import("./agent-ask.js");
+    const monitor = normaliseAgentAsk({ ...base, agent_class: "monitor" });
+    const other = normaliseAgentAsk({ ...base, agent_class: "buyer" });
+    const none = normaliseAgentAsk(base);
+    if (!monitor.ok || !other.ok || !none.ok) throw new Error("expected valid requests");
+    expect(monitor.value.agent_class).toBe("monitor");
+    expect(other.value.agent_class).toBeUndefined();
+    expect(visitorTypeForAgent(monitor.value)).toBe(MONITOR_VISITOR);
+    expect(visitorTypeForAgent(other.value)).toBe(AGENT_VISITOR);
+    expect(visitorTypeForAgent(none.value)).toBe("agent");
+  });
+});

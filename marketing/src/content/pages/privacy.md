@@ -6,7 +6,7 @@ pubDate: 2026-11-28
 
 # Privacy
 
-Last updated 6 December 2026.
+Last updated 7 December 2026.
 
 Touchstone Assay publishes Dated SIU, the daily benchmark price of verified AI work. This page says what our services record when you use them. It describes what the code does today; if that changes, this page changes with it.
 
@@ -20,11 +20,12 @@ These are `https://mcp.touchstoneassay.com/mcp` and the `/v1/…` routes next to
 - **When a paid tool answers with a price instead of a result** (an x402 402): the browser or agent name the client sent (its User-Agent, shortened), counted per day, so we can tell monitors and crawlers from agents that saw a price and did not pay.
 - **Every paid call, in addition:** the paying wallet's address, the amount, the network, the payment route, the payment's reference (Circle's, or the blockchain transaction) and the time. For payments settled in batches, we later add the batch's blockchain transaction from Circle's public record.
 - **Sessions:** if a client opens an MCP session with a `?via=` tag, we remember the tag for that session for 7 days, filed under a one-way hash of the session id, not the id itself.
+- **Sessions that saw a price:** when an MCP session is answered with a price (an x402 402) and when it makes a paid call, we record each, with the tool, under a one-way hash of the session id, not the id itself, so we can count how many sessions that saw a price went on to pay.
 
 **What we do not record**
 
-- Request or response bodies, prompts or tool arguments.
-- IP addresses, in our own records.
+- Request or response bodies, prompts or tool arguments, except the text an agent sends to the free `ask_touchstone` tool, which is stored as described under the chat assistant.
+- IP addresses, in our own records. The free `ask_touchstone` tool, like the chat assistant, uses a keyed hash of the address to limit abuse, as described there.
 - Anything that names a person. A wallet address is the only identifier, and a payer's address is already public on the blockchains where payments settle.
 
 **How we use it:** to count usage, to see which listing brings paying agents, and to keep bookkeeping records of payments. Our own test wallets are labelled internal, and wallets funded by our own allowances are labelled campaign, so they are not mistaken for outside demand. We do not sell this data or build profiles from it.
@@ -35,10 +36,10 @@ These are `https://mcp.touchstoneassay.com/mcp` and the `/v1/…` routes next to
 
 The prints site has a chat assistant.
 
-- **What is stored:** the messages you type, the assistant's replies, the times, a label for the kind of visitor, and a SHA-256 hash of your IP address, used to limit abuse. The raw IP address is not stored.
+- **What is stored:** the messages you type, the assistant's replies, the times and a label for the kind of visitor. To limit abuse we use a keyed hash of your IP address, used only to limit abuse and kept for about a day; it is not stored with the conversation. The raw IP address is not stored.
 - **Who else sees it:** your messages are sent to Anthropic's API so that the assistant can answer.
 - **How long:** raw conversations are deleted 90 days after the last message. A weekly summary of common questions is kept longer.
-- **Questions from AI agents:** the free `ask_touchstone` MCP tool and the `POST /v1/ask` route on mcp.touchstoneassay.com send an agent's question to the same assistant. They are stored, limited and deleted exactly as above, labelled as questions from an agent.
+- **Questions from AI agents:** the free `ask_touchstone` MCP tool and the `POST /v1/ask` route on mcp.touchstoneassay.com send an agent's question to the same assistant. They are stored, limited and deleted exactly as above, labelled as questions from an agent. For a question an agent asks through the MCP tool, we also record whether the same MCP session later made a paid call. It is deleted with the conversation.
 - **Please don't type anything private into it.**
 
 ## This website
