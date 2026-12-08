@@ -852,13 +852,32 @@ describe("GET /.well-known/x402", () => {
     const res = await h.call("/.well-known/x402", {}, "https://api.other.example");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("public, max-age=60");
-    const body = (await res.json()) as { version: number; resources: string[]; instructions: string };
+    const body = (await res.json()) as {
+      version: number;
+      resources: { url: string; name: string; description: string }[];
+      instructions: string;
+    };
     expect(body.version).toBe(1);
-    expect(body.resources).toEqual([
+    expect(body.resources.map((r) => r.url)).toEqual([
       "https://api.other.example/v1/quote",
       "https://api.other.example/v1/convert",
       "https://api.other.example/v1/cost-per-correct-answer",
     ]);
+    expect(body.resources.every((r) => r.name !== "" && r.description !== "")).toBe(true);
     expect(body.instructions).toContain("Paid per call in USDC over x402");
+  });
+});
+
+describe("GET /skill.md and /llms.txt", () => {
+  it("serve the same Markdown page, for the origin the request came in on, cached for a minute", async () => {
+    const h = harness("mainnet");
+    const skill = await h.call("/skill.md", {}, "https://api.other.example");
+    const llms = await h.call("/llms.txt", {}, "https://api.other.example");
+    expect(skill.status).toBe(200);
+    expect(skill.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(skill.headers.get("cache-control")).toBe("public, max-age=60");
+    const text = await skill.text();
+    expect(await llms.text()).toBe(text);
+    expect(text).toContain("`GET https://api.other.example/v1/quote`");
   });
 });

@@ -9,7 +9,13 @@ import { SUPPORTED_VERIFY_RECEIPT_CHAINS } from "../tools/verify-receipt.js";
 import { formatUnits, parseUnits } from "viem";
 import { exactRequirementsFor } from "../self-settled.js";
 import { ownLaneNetworks } from "../networks.js";
-import { buildOpenApi, paymentPrice, wellKnownX402, type PaymentPrice } from "./openapi.js";
+import {
+  buildOpenApi,
+  PAID_ROUTE_NAMES,
+  paymentPrice,
+  wellKnownX402,
+  type PaymentPrice,
+} from "./openapi.js";
 
 type Operation = {
   operationId: string;
@@ -343,23 +349,46 @@ describe("info.x-guidance, how an agent uses the API", () => {
 });
 
 describe("GET /.well-known/x402's list", () => {
-  it("is every paid route, as an absolute URL on the document's origin, with the guidance as instructions", () => {
+  it("is every paid route, as an absolute URL on the document's origin with a name and a description, and the guidance as instructions", () => {
     const mainnet = doc("mainnet");
     expect(wellKnownX402(mainnet as never)).toEqual({
       version: 1,
       resources: [
-        "https://mcp.example/v1/quote",
-        "https://mcp.example/v1/convert",
-        "https://mcp.example/v1/cost-per-correct-answer",
+        {
+          url: "https://mcp.example/v1/quote",
+          name: "Touchstone Assay: Dated SIU quote",
+          description: "Quote one task class on one model. $0.001 to $0.002 in USDC per call over x402.",
+        },
+        {
+          url: "https://mcp.example/v1/convert",
+          name: "Touchstone Assay: token cost in SIU",
+          description: "Convert token counts into SIU and USD. $0.001 to $0.002 in USDC per call over x402.",
+        },
+        {
+          url: "https://mcp.example/v1/cost-per-correct-answer",
+          name: "Touchstone Assay: cost per correct answer",
+          description: "Rank models by cost per correct answer for one task class. $0.002 in USDC per call over x402.",
+        },
       ],
       instructions: mainnet.info["x-guidance"],
     });
-    expect(wellKnownX402(doc("testnet") as never).resources).toContain("https://mcp.example/v1/verify-receipt");
+    expect(wellKnownX402(doc("testnet") as never).resources.map((r) => r.url)).toContain(
+      "https://mcp.example/v1/verify-receipt",
+    );
+  });
+
+  it("has a short name for every paid route any profile offers", () => {
+    for (const profile of ["mainnet", "testnet", "base-sepolia"] as const) {
+      for (const [path, operations] of Object.entries(doc(profile).paths)) {
+        const paid = Object.values(operations).some((op) => (op as unknown as Record<string, unknown>)["x-payment-info"]);
+        if (paid) expect(PAID_ROUTE_NAMES[path], `${profile} ${path}`).toBeDefined();
+      }
+    }
   });
 
   it("never lists a free route", () => {
     const d = buildOpenApi({ profile: "testnet", origin: "https://mcp.example", ask: true, refunds: true });
-    const resources = wellKnownX402(d).resources.join(" ");
-    expect(resources).not.toMatch(/\/v1\/(index|ask|refunds)/);
+    const urls = wellKnownX402(d).resources.map((r) => r.url).join(" ");
+    expect(urls).not.toMatch(/\/v1\/(index|ask|refunds)/);
   });
 });

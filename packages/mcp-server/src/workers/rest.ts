@@ -8,6 +8,7 @@ import { WINDOW_DAYS_ALLOWED } from "../tools/cost-per-correct-answer.js";
 import { runTool, type ToolDeps, type ToolName } from "../tools/run.js";
 import { createNodeShim } from "./node-shim.js";
 import { buildOpenApi, wellKnownX402 } from "./openapi.js";
+import { buildSkillMd } from "./skill.js";
 import { channelFrom } from "./channel.js";
 import { withBazaar } from "./bazaar.js";
 import { paymentFrom, type PaymentInfo } from "./record-call.js";
@@ -404,6 +405,15 @@ export function createRestApp<E extends object>(d: RestDeps<E>): Hono<{ Bindings
     c.header("Cache-Control", "public, max-age=60");
     return c.json(wellKnownX402(await openApiFor(c)));
   });
+
+  // A Markdown page an agent can be pointed at to learn the routes, prices and how to pay (./skill.ts).
+  const skill = async (c: Context<{ Bindings: E }>) => {
+    c.header("Cache-Control", "public, max-age=60");
+    c.header("Content-Type", "text/markdown; charset=utf-8");
+    return c.body(buildSkillMd(await openApiFor(c)));
+  };
+  app.get("/skill.md", skill);
+  app.get("/llms.txt", skill);
 
   return app;
 }

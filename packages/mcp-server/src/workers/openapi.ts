@@ -196,14 +196,65 @@ export function paymentPrice(amount: string, profile: NetworkProfile): PaymentPr
     : { mode: "dynamic", currency: "USD", min, max };
 }
 
-const priceText = (p: PaymentPrice): string =>
+export const priceText = (p: PaymentPrice): string =>
   p.mode === "fixed" ? `$${p.amount}` : `$${p.min} to $${p.max}`;
+
+export interface RouteEntry {
+  path: string;
+  /** GET where the route has it (the form a probe uses), otherwise its only method; upper case. */
+  method: string;
+  /** The operation's summary without a trailing "(free)". */
+  summary: string;
+  /** What x-payment-info states; absent on a free route. */
+  price?: PaymentPrice;
+}
+
+/** One entry per route of a document's paths, in document order: what the guidance, /.well-known/x402 and /skill.md list. */
+export function routeList(paths: unknown): RouteEntry[] {
+  return Object.entries(paths as Record<string, Record<string, Record<string, unknown>>>).map(
+    ([path, operations]) => {
+      const method = operations.get ? "get" : Object.keys(operations)[0]!;
+      const op = operations[method]!;
+      const info = op["x-payment-info"] as { price: PaymentPrice } | undefined;
+      return {
+        path,
+        method: method.toUpperCase(),
+        summary: String(op.summary ?? "").replace(/ \(free\)$/, ""),
+        ...(info ? { price: info.price } : {}),
+      };
+    },
+  );
+}
+
+/**
+ * Short names for the paid routes, for directories that list each resource by name (the XRPL AI Hub
+ * reads them from /.well-known/x402, per x402 Doctor, 2026-12-08). A paid route missing here falls
+ * back to its summary; openapi.test.ts fails if one is missing.
+ */
+export const PAID_ROUTE_NAMES: Record<string, string> = {
+  "/v1/quote": "Touchstone Assay: Dated SIU quote",
+  "/v1/convert": "Touchstone Assay: token cost in SIU",
+  "/v1/cost-per-correct-answer": "Touchstone Assay: cost per correct answer",
+  "/v1/verify-receipt": "Touchstone Assay: verify a settlement",
+};
 
 /** A CAIP-2 id with its plain name where @touchstone/print's network list has one. */
 const networkName = (caip2: string): string => {
   const known = MAINNET_PAYMENT_NETWORKS.find((n) => n.caip2 === caip2);
   return known ? `${known.name} (${caip2})` : caip2;
 };
+
+/** Each way to pay a paid route on this profile, in words: Circle's Gateway, then each network settled one transaction per call. */
+export function waysToPay(config: (typeof PROFILES)[NetworkProfile]): string[] {
+  return [
+    ...(config.circle.networks.length > 0
+      ? [
+          `Circle Gateway on ${config.circle.networks.map(networkName).join(" or ")}, from USDC deposited in Circle's Gateway Wallet beforehand, at the route's lowest price`,
+        ]
+      : []),
+    ...ownLaneNetworks(config).map((n) => `${n.name} on ${n.network}, at least $${n.minimumPriceUsd.replace(/^\$/, "")} per call`),
+  ];
+}
 
 /**
  * `info.x-guidance`: how an agent uses this API, in one paragraph (x402scan's integration spec reads
@@ -212,26 +263,12 @@ const networkName = (caip2: string): string => {
  * service does not offer.
  */
 function guidance(paths: Record<string, unknown>, config: (typeof PROFILES)[NetworkProfile]): string {
-  const free: string[] = [];
-  const paid: string[] = [];
-  for (const [path, operations] of Object.entries(paths) as [string, Record<string, Record<string, unknown>>][]) {
-    // One line per route: GET where it exists (the form a probe uses), otherwise the route's only method.
-    const method = operations.get ? "get" : Object.keys(operations)[0]!;
-    const op = operations[method]!;
-    const summary = String(op.summary ?? "").replace(/ \(free\)$/, "");
-    const line = `${method.toUpperCase()} ${path}: ${summary}`;
-    const info = op["x-payment-info"] as { price: PaymentPrice } | undefined;
-    if (info) paid.push(`${line} (${priceText(info.price)})`);
-    else free.push(line);
-  }
-  const ways = [
-    ...(config.circle.networks.length > 0
-      ? [
-          `Circle Gateway on ${config.circle.networks.map(networkName).join(" or ")}, from USDC deposited in Circle's Gateway Wallet beforehand, at the route's lowest price`,
-        ]
-      : []),
-    ...ownLaneNetworks(config).map((n) => `${n.name} on ${n.network}, at least $${n.minimumPriceUsd.replace(/^\$/, "")} per call`),
-  ];
+  const routes = routeList(paths);
+  const free = routes.filter((r) => !r.price).map((r) => `${r.method} ${r.path}: ${r.summary}`);
+  const paid = routes
+    .filter((r) => r.price)
+    .map((r) => `${r.method} ${r.path}: ${r.summary} (${priceText(r.price!)})`);
+  const ways = waysToPay(config);
   return [
     `Start with the free routes. ${free.join(". ")}.`,
     `Paid per call in USDC over x402: ${paid.join("; ")}.`,
@@ -242,17 +279,32 @@ function guidance(paths: Record<string, unknown>, config: (typeof PROFILES)[Netw
   ].join(" ");
 }
 
+export interface WellKnownResource {
+  url: string;
+  name: string;
+  description: string;
+}
+
 /**
- * GET /.well-known/x402: the paid routes as absolute URLs, the fallback x402scan's discovery spec reads
- * after /openapi.json (x402 Doctor flagged its absence, 2026-12-08). Derived from the OpenAPI document
- * itself, so the two always list the same routes.
+ * GET /.well-known/x402: the paid routes, the fallback x402scan's discovery spec reads after
+ * /openapi.json (x402 Doctor flagged its absence, 2026-12-08). Each resource is an object with url,
+ * name and description, the richer form directories such as the XRPL AI Hub list by; x402scan reads
+ * /openapi.json first and AgentCash's discovery only notes that this file exists. Derived from the
+ * OpenAPI document itself, so the two always list the same routes and prices.
  */
-export function wellKnownX402(doc: OpenApiDocument): { version: 1; resources: string[]; instructions: string } {
+export function wellKnownX402(doc: OpenApiDocument): {
+  version: 1;
+  resources: WellKnownResource[];
+  instructions: string;
+} {
   const origin = (doc.servers as { url: string }[])[0]!.url;
-  const paths = doc.paths as Record<string, Record<string, Record<string, unknown>>>;
-  const resources = Object.entries(paths)
-    .filter(([, operations]) => Object.values(operations).some((op) => op["x-payment-info"] !== undefined))
-    .map(([path]) => `${origin}${path}`);
+  const resources = routeList(doc.paths)
+    .filter((r) => r.price)
+    .map((r) => ({
+      url: `${origin}${r.path}`,
+      name: PAID_ROUTE_NAMES[r.path] ?? r.summary,
+      description: `${r.summary}. ${priceText(r.price!)} in USDC per call over x402.`,
+    }));
   return {
     version: 1,
     resources,
