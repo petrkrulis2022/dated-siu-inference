@@ -1,0 +1,39 @@
+{
+  "id": "5fa52cef-230f-44c2-9ef8-60234203ca32",
+  "object": "chat.completion",
+  "created": 1796690424,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"tracking_id\":\"SH-9C2857\",\"origin_city\":\"Nairobi\",\"destination_city\":\"Osaka\",\"weight_kg\":35,\"status\":\"delayed\",\"priority\":\"standard\"}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nI found the shipment details in the report. The record is SH-9C2857 from Nairobi to Osaka weighing 35 kilograms with standard priority and delayed status.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2138,
+    "completion_tokens": 45,
+    "total_tokens": 2438,
+    "prompt_tokens_details": {
+      "text_tokens": 2138,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 255,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 43480000
+  },
+  "system_fingerprint": "fp_5a01849e4c",
+  "service_tier": "default"
+}

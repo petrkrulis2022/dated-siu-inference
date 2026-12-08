@@ -1,0 +1,39 @@
+{
+  "id": "3907aa54-5331-9d41-9a0b-4dfb3e49f93d",
+  "object": "chat.completion",
+  "created": 1796690426,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "FA8D82\nD86617\n28A405\n4F54ED",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nFour access codes have been found so far: FA8D82, D86617, 28A405, and 4F54ED. The document is being checked for additional codes.\n\nThe document contains no additional access codes.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22371,
+    "completion_tokens": 17,
+    "total_tokens": 22781,
+    "prompt_tokens_details": {
+      "text_tokens": 22371,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 393,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 454740000
+  },
+  "system_fingerprint": "fp_5a01849e4c",
+  "service_tier": "default"
+}

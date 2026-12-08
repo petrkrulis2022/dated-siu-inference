@@ -1,0 +1,32 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "```javascript\nexport function filterAboveThreshold(nums, threshold) {\n  return nums.filter(num => num > threshold);\n}\n```",
+            "thoughtSignature": "ErEJCq4JAVjVB3s2cjympUvKAVlRX2DhJ3sb5rwWWbttoph2RYCLWEotiowCjgMqM6kuhXliJkAtgPRcEhatZeZWPyKqvFvAkY+jXZtI3s2SX3oNDhi/JVO4Dq7FEYpsslev4lqTZz89EFkc4zU1DCjNfIoX9tM/cfBJ5kXToyA6wZfgvpZM+wC7tdNOFCPP6aC++VVJqJHbNWIJssgZfKOucjDFBGK65/+OfEF4FTvVIdCUFeeJzX+JsrLF7ALGibkriqrKksq27xMoGmjhxqMZQ5eDanbAwM8qTE4Lc92efPuGWdnvTOkX5s9p/W3Fy2Ti0bkKiKgKE18S7i5a3UVjZIH4cPd/INTrQjkcNCiYycIkrxS/7ujk1GxlJWOos2Rd5L4glPsSrsJJf/S4SXSnSwQyusxOQIBniL47lE9RItTfvxs81+jHKT1sGkePv4KurO2uLuB+VABt+25PMdYJJci81C4iUmjtcKs5Guc8O1mZbiWui1PD8f4hSCGXzh0A6L0MtbKfsDrzK/+3524FDjTFVVNjeap4pXiwGT/2JZvba4eir/SSVjpi7/7CFagKllJSfqFIWV1rCn52Zqb5nVQEXbcinCT4TkJqVdLw4OP+qhM+5Z5Of3ecxTl1NUQyU/npyPA9bXLz5CqPouYG/3RoFQp6NErkvauUmUwKbH1hYDaGsgn55ufBHUZ/po6mRnSR6jRvglTe1CecVl9c+JHjCOiOPVeSUPBvxv0Zd4zPBkAnoVCyjKCYrUNGf/MfbbIgHsAOCs1TRjPLzAKORO+qd0KENKq/82GXxtWO/awlzGPUYYC+94fgFLeYQJMsi8bmpQlk934xbgULMU8eMeU90ge2GukCTP17g2gfdZiLLD62CaTcgp2z5GnIGONchwsTdpsZJvUNBa96rOn9NB535GZCpcYbS9wE25RT/1rjn7RelY3XVVoZADF5TG+SNNW9bwDPKzKIjebkPxxdx3t4Kw7Efspm5aD+ykI/1eu+L2HJ41hWwALyI5NLR8zHXHyzRMdqipMVS7rAmct7DwyBieSTfTGFlaLVAOEoFRfRuDiYWSPtiMGDhrFAUo1yhrIC18E76jcZHA9vpJIanRnH9AiXV0FX/jlKc40NxM2HS8AvgOe10UW1hdMAXscGkBTFHNUkFPiCmXreDhqPN5BarjOBJPjHgxGPnRynr6iRiDLQRVUO8bWonJZ0wKXbaW3FBCjAPy8DSD8T8/AwGpkTSVkEwI5cDoEDE+spcGoL6H5WWFwkgQKxKdpxpR0UO9hCZlg0EEnrpViawZ/mIY+6Z1QoHfeD8XOBlAm3fkBnZbhhTM6R3hJpI1fqOAoVi9uDmL/ksIH6VTwZELI9X6uqVRXCtI0EgAmK/s3Ru9v+P0qLFen4aXM9e7NaXF6cerbppCxATCYxeCufR+zAEzQ6kBLEmGBYyL7A1lLFE/kmES0q+bXt7vwEcgqUutocXo2tzGBUPbhBnSMlZ/Uri+UsjiSG+zKYk7L+84KJPakCkRACcKzNQLYwKBJwp2Q3YA0X4NVSiDpuslhGw1xTifFvulnMeav3uDOpYcNdwI2Bxaq+XTPHRcjih6R7Lj3yxw=="
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 110,
+    "candidatesTokenCount": 31,
+    "totalTokenCount": 385,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 110
+      }
+    ],
+    "thoughtsTokenCount": 244,
+    "serviceTier": "standard"
+  },
+  "modelVersion": "gemini-3.1-pro-preview",
+  "responseId": "61EXa9iVEsGZqtsPtcqI8Qs"
+}
