@@ -6,7 +6,10 @@ import { PROFILES, type NetworkProfile } from "../networks.js";
 import { TOOL_INPUT_SHAPES } from "../tools/schemas.js";
 import { TASK_CLASSES } from "../tools/get-quote.js";
 import { SUPPORTED_VERIFY_RECEIPT_CHAINS } from "../tools/verify-receipt.js";
-import { buildOpenApi } from "./openapi.js";
+import { formatUnits, parseUnits } from "viem";
+import { exactRequirementsFor } from "../self-settled.js";
+import { ownLaneNetworks } from "../networks.js";
+import { buildOpenApi, paymentPrice, wellKnownX402, type PaymentPrice } from "./openapi.js";
 
 type Operation = {
   operationId: string;
@@ -127,10 +130,13 @@ describe("buildOpenApi", () => {
         for (const [method, op] of Object.entries(operations)) {
           if (op["x-price-usd"] === undefined) continue;
           paidOperations++;
-          expect(op["x-payment-info"], `${method} ${path}`).toEqual({
-            protocols: ["x402"],
-            price: { mode: "fixed", currency: "USD", amount: op["x-price-usd"] },
-          });
+          const info = op["x-payment-info"] as { protocols: string[]; price: PaymentPrice };
+          expect(info.protocols, `${method} ${path}`).toEqual(["x402"]);
+          expect(info.price, `${method} ${path}`).toEqual(paymentPrice(String(op["x-price-usd"]), profile));
+          // The two shapes the spec allows: a fixed amount, or a dynamic min and max.
+          expect(Object.keys(info.price).sort()).toEqual(
+            info.price.mode === "fixed" ? ["amount", "currency", "mode"] : ["currency", "max", "min", "mode"],
+          );
         }
       }
       expect(paidOperations).toBeGreaterThanOrEqual(6); // quote, convert, cost per correct answer: GET and POST each
@@ -251,5 +257,109 @@ describe("POST /v1/ask in the OpenAPI document", () => {
     expect(post?.security).toEqual([]);
     expect(post?.["x-price-usd"]).toBeUndefined();
     expect(post?.requestBody?.content["application/json"]).toBeDefined();
+  });
+});
+
+// What the 402 really asks, per profile and tool: Circle's Gateway asks the tool's price, and each
+// network settled one transaction per call asks what ../self-settled.ts's exactRequirementsFor puts
+// in its offer. Read from that function, not restated, so the document follows the paywall.
+const PAY_TO = "0x0000000000000000000000000000000000000001";
+function offeredUsd(profile: NetworkProfile, price: string): string[] {
+  const config = PROFILES[profile];
+  return [
+    ...(config.circle.networks.length > 0 ? [price.replace(/^\$/, "")] : []),
+    ...ownLaneNetworks(config).map((n) =>
+      formatUnits(BigInt(exactRequirementsFor(n, price, PAY_TO).amount), n.decimals),
+    ),
+  ];
+}
+const micros = (usd: string): bigint => parseUnits(usd, 6);
+const lowest = (xs: bigint[]) => xs.reduce((a, b) => (b < a ? b : a));
+const highest = (xs: bigint[]) => xs.reduce((a, b) => (b > a ? b : a));
+
+describe("the price x-payment-info states", () => {
+  it("is the lowest to the highest amount the 402 offers, on every profile and every paid tool", () => {
+    for (const profile of ["mainnet", "testnet", "base-sepolia"] as const) {
+      for (const price of Object.values(TOOL_PRICES)) {
+        const offered = offeredUsd(profile, price).map(micros);
+        const stated = paymentPrice(price, profile);
+        const [min, max] =
+          stated.mode === "fixed" ? [stated.amount, stated.amount] : [stated.min, stated.max];
+        expect(micros(min), `${profile} ${price} min`).toBe(lowest(offered));
+        expect(micros(max), `${profile} ${price} max`).toBe(highest(offered));
+      }
+    }
+  });
+
+  it("on mainnet: quote and convert $0.001 to $0.002 (Gateway, then the standard route's floor), cost per correct answer a fixed $0.002", () => {
+    const d = doc("mainnet") as unknown as { paths: Record<string, Record<string, Record<string, unknown>>> };
+    const range = { protocols: ["x402"], price: { mode: "dynamic", currency: "USD", min: "0.001", max: "0.002" } };
+    expect(d.paths["/v1/quote"]?.get?.["x-payment-info"]).toEqual(range);
+    expect(d.paths["/v1/quote"]?.post?.["x-payment-info"]).toEqual(range);
+    expect(d.paths["/v1/convert"]?.get?.["x-payment-info"]).toEqual(range);
+    expect(d.paths["/v1/cost-per-correct-answer"]?.get?.["x-payment-info"]).toEqual({
+      protocols: ["x402"],
+      price: { mode: "fixed", currency: "USD", amount: "0.002" },
+    });
+  });
+
+  it("is fixed where every network asks the same amount (base-sepolia: Circle's Gateway only)", () => {
+    for (const price of Object.values(TOOL_PRICES)) {
+      expect(paymentPrice(price, "base-sepolia")).toEqual({
+        mode: "fixed",
+        currency: "USD",
+        amount: price.replace(/^\$/, ""),
+      });
+    }
+  });
+});
+
+describe("info.x-guidance, how an agent uses the API", () => {
+  const guidanceOf = (d: Doc) => String(d.info["x-guidance"]);
+
+  it("names every route the document lists, each paid one with the price its x-payment-info states", () => {
+    for (const profile of ["mainnet", "testnet"] as const) {
+      const d = buildOpenApi({ profile, origin: "https://mcp.example", ask: true, refunds: true }) as unknown as Doc;
+      const text = guidanceOf(d);
+      for (const [path, operations] of Object.entries(d.paths)) {
+        expect(text, `${profile} ${path}`).toContain(` ${path}: `);
+        const op = (operations.get ?? Object.values(operations)[0]) as unknown as Record<string, unknown>;
+        const info = op["x-payment-info"] as { price: PaymentPrice } | undefined;
+        if (!info) continue;
+        const p = info.price;
+        expect(text, `${profile} ${path}`).toContain(p.mode === "fixed" ? `($${p.amount})` : `($${p.min} to $${p.max})`);
+      }
+      expect(text).toContain("MCP at /mcp");
+    }
+  });
+
+  it("on mainnet, names Circle's Gateway on Base and Arc and the standard route's floor, and no route mainnet holds back", () => {
+    const text = guidanceOf(doc("mainnet"));
+    expect(text).toContain("Circle Gateway on Base (eip155:8453) or Arc (eip155:5042)");
+    expect(text).toContain("at least $0.002 per call");
+    expect(text).toContain("GET /v1/quote: Quote one task class on one model ($0.001 to $0.002)");
+    expect(text).not.toContain("verify-receipt");
+  });
+});
+
+describe("GET /.well-known/x402's list", () => {
+  it("is every paid route, as an absolute URL on the document's origin, with the guidance as instructions", () => {
+    const mainnet = doc("mainnet");
+    expect(wellKnownX402(mainnet as never)).toEqual({
+      version: 1,
+      resources: [
+        "https://mcp.example/v1/quote",
+        "https://mcp.example/v1/convert",
+        "https://mcp.example/v1/cost-per-correct-answer",
+      ],
+      instructions: mainnet.info["x-guidance"],
+    });
+    expect(wellKnownX402(doc("testnet") as never).resources).toContain("https://mcp.example/v1/verify-receipt");
+  });
+
+  it("never lists a free route", () => {
+    const d = buildOpenApi({ profile: "testnet", origin: "https://mcp.example", ask: true, refunds: true });
+    const resources = wellKnownX402(d).resources.join(" ");
+    expect(resources).not.toMatch(/\/v1\/(index|ask|refunds)/);
   });
 });

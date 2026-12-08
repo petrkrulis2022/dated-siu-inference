@@ -7,7 +7,7 @@ import { SUPPORTED_VERIFY_RECEIPT_CHAINS } from "../tools/verify-receipt.js";
 import { WINDOW_DAYS_ALLOWED } from "../tools/cost-per-correct-answer.js";
 import { runTool, type ToolDeps, type ToolName } from "../tools/run.js";
 import { createNodeShim } from "./node-shim.js";
-import { buildOpenApi } from "./openapi.js";
+import { buildOpenApi, wellKnownX402 } from "./openapi.js";
 import { channelFrom } from "./channel.js";
 import { withBazaar } from "./bazaar.js";
 import { paymentFrom, type PaymentInfo } from "./record-call.js";
@@ -236,17 +236,26 @@ async function serve<E extends object>(
         }
       }
     }
-    // The x402 terms are in the PAYMENT-REQUIRED header; the body, which payment clients ignore, says
-    // so in words for an agent reading the response itself, and where to ask (2026-12-06). When a
-    // payment was attached and refused, the body keeps the paywall's own reason instead: it may say the
-    // payment went out without its result, and what happens next (./refunds.ts, 2026-12-07).
-    const refusal = c.req.header(PAYMENT_HEADER) !== undefined ? refusalFrom(challenge?.body) : undefined;
-    if (status === 402 && help.help) {
+    // The x402 terms are in the PAYMENT-REQUIRED header. The body repeats that challenge, decoded, for
+    // clients that read it there (x402 Doctor's check, 2026-12-08), says in words where the terms are
+    // for an agent reading the response itself, and where to ask (2026-12-06). When a payment was
+    // attached and refused, `error` keeps the paywall's own reason instead: it may say the payment went
+    // out without its result, and what happens next (./refunds.ts, 2026-12-07).
+    const mirrored = status === 402 ? challengeFrom(headers) : undefined;
+    const refusal =
+      c.req.header(PAYMENT_HEADER) !== undefined
+        ? (refusalFrom(challenge?.body) ??
+          (typeof mirrored?.error === "string" && mirrored.error !== "" ? mirrored.error : undefined))
+        : undefined;
+    if (status === 402 && (help.help || mirrored)) {
       return new Response(
         JSON.stringify({
+          ...mirrored,
           error:
             refusal ??
-            "Payment required: the PAYMENT-REQUIRED header (x402 version 2) lists how to pay for this call.",
+            (mirrored
+              ? "Payment required: the PAYMENT-REQUIRED header (x402 version 2), repeated in this body as accepts, lists how to pay for this call."
+              : "Payment required: the PAYMENT-REQUIRED header (x402 version 2) lists how to pay for this call."),
           ...help,
         }),
         {
@@ -276,6 +285,21 @@ async function serve<E extends object>(
     return c.json(value as object);
   } catch (err) {
     return c.json({ error: message(err), charged: true, ...help }, 422);
+  }
+}
+
+/**
+ * The decoded PAYMENT-REQUIRED challenge (x402 v2 PaymentRequired: x402Version, resource, accepts,
+ * extensions), for the 402 body; undefined when the header is absent or is not base64 JSON.
+ */
+function challengeFrom(headers: Record<string, string>): Record<string, unknown> | undefined {
+  const name = Object.keys(headers).find((n) => n.toLowerCase() === "payment-required");
+  if (!name) return undefined;
+  try {
+    const decoded: unknown = JSON.parse(Buffer.from(String(headers[name]), "base64").toString("utf8"));
+    return isRecord(decoded) && Array.isArray(decoded.accepts) ? decoded : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -359,18 +383,26 @@ export function createRestApp<E extends object>(d: RestDeps<E>): Hono<{ Bindings
   // An icon at the API root, which x402 explorers show beside the listing: the prints site's own.
   app.get("/favicon.ico", (c) => c.redirect(FAVICON_URL, 301));
 
-  app.get("/openapi.json", async (c) => {
+  const openApiFor = async (c: Context<{ Bindings: E }>) => {
     const profile = await d.profileFor(c.env);
-    c.header("Cache-Control", "public, max-age=60");
     const origin = new URL(c.req.url).origin;
-    return c.json(
-      buildOpenApi({
-        profile,
-        origin,
-        ask: Boolean(d.askFor?.(c.env, origin)),
-        refunds: Boolean(d.refundsFor?.(c.env)),
-      }),
-    );
+    return buildOpenApi({
+      profile,
+      origin,
+      ask: Boolean(d.askFor?.(c.env, origin)),
+      refunds: Boolean(d.refundsFor?.(c.env)),
+    });
+  };
+
+  app.get("/openapi.json", async (c) => {
+    c.header("Cache-Control", "public, max-age=60");
+    return c.json(await openApiFor(c));
+  });
+
+  // The paid routes as a plain list, the fallback x402scan's discovery reads after /openapi.json.
+  app.get("/.well-known/x402", async (c) => {
+    c.header("Cache-Control", "public, max-age=60");
+    return c.json(wellKnownX402(await openApiFor(c)));
   });
 
   return app;

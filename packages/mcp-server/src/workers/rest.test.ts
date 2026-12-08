@@ -126,6 +126,7 @@ function harness(
   reader: SettlementReader = new StubSettlementReader(),
   ask?: AskFn,
   refunds?: RefundLookup,
+  challenge = "challenge-b64",
 ) {
   const paywallCalls: { name: unknown; arguments: unknown; url: unknown }[] = [];
   const recorded: {
@@ -157,15 +158,25 @@ function harness(
       next();
       return;
     }
+    if (req.headers["payment-signature"] === "refused-in-header") {
+      // Circle's middleware: the reason sits in the challenge's own `error`, the body is empty.
+      res.statusCode = 402;
+      res.setHeader(
+        "PAYMENT-REQUIRED",
+        Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(challenge, "base64").toString("utf8")), error: "invalid_signature" })).toString("base64"),
+      );
+      res.end("{}");
+      return;
+    }
     if (req.headers["payment-signature"] === "unconfirmed") {
       // What ../self-settled.ts writes when the guard could not confirm a settlement in time.
       res.statusCode = 402;
-      res.setHeader("PAYMENT-REQUIRED", "challenge-b64");
+      res.setHeader("PAYMENT-REQUIRED", challenge);
       res.end(JSON.stringify({ error: UNCONFIRMED_REFUSAL }));
       return;
     }
     res.statusCode = 402;
-    res.setHeader("PAYMENT-REQUIRED", "challenge-b64");
+    res.setHeader("PAYMENT-REQUIRED", challenge);
     // What ../siu-price-402.ts's wrapper leaves on the request after pricing a 402.
     (req as unknown as Record<string, boolean>).touchstoneSiuPriced = true;
     res.end("{}");
@@ -774,5 +785,80 @@ describe("GET /v1/refunds (the free refund lookup)", () => {
     expect(doc.paths["/v1/refunds/{transaction}"]?.get?.security).toEqual([]);
     expect(doc.paths["/v1/refunds"]?.get?.security).toEqual([]);
     expect(doc.paths["/v1/refunds/{transaction}"]?.get?.["x-price-usd"]).toBeUndefined();
+  });
+});
+
+// A real x402 v2 challenge as Circle's middleware writes it: a relative resource URL, no extensions.
+const REAL_CHALLENGE = Buffer.from(
+  JSON.stringify({
+    x402Version: 2,
+    resource: { url: "/v1/quote", description: "Touchstone Assay", mimeType: "application/json" },
+    accepts: [
+      {
+        scheme: "exact",
+        network: "eip155:8453",
+        asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        amount: "2000",
+        payTo: "0x0000000000000000000000000000000000000001",
+        maxTimeoutSeconds: 300,
+        extra: { name: "USD Coin", version: "2" },
+      },
+    ],
+  }),
+).toString("base64");
+const decodeHeader = (value: string | null) =>
+  JSON.parse(Buffer.from(value ?? "", "base64").toString("utf8")) as Record<string, unknown>;
+
+describe("the 402 body repeats the x402 challenge, for clients that read it there", () => {
+  const ask: AskFn = async () => ({ status: "answered", answer: "ok" });
+
+  it("carries the header's challenge, decoded (Bazaar block and absolute URL included), beside the words and where to ask", async () => {
+    const h = harness("mainnet", new StubSettlementReader(), ask, undefined, REAL_CHALLENGE);
+    const res = await h.call("/v1/quote");
+    expect(res.status).toBe(402);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    const header = decodeHeader(res.headers.get("PAYMENT-REQUIRED"));
+    const body = (await res.json()) as Record<string, unknown> & { error: string; help: { mcp_tool: string } };
+    expect(body.x402Version).toBe(2);
+    expect(body.accepts).toEqual(header.accepts);
+    expect(body.resource).toEqual(header.resource);
+    expect(body.extensions).toEqual(header.extensions);
+    expect((body.resource as { url: string }).url).toBe("https://mcp.example/v1/quote");
+    expect(body.extensions).toHaveProperty("bazaar");
+    expect(body.error).toContain("PAYMENT-REQUIRED");
+    expect(body.help.mcp_tool).toBe("ask_touchstone");
+  });
+
+  it("carries it without the ask backend too", async () => {
+    const h = harness("mainnet", new StubSettlementReader(), undefined, undefined, REAL_CHALLENGE);
+    const body = (await (await h.call("/v1/quote")).json()) as Record<string, unknown>;
+    expect(body.accepts).toEqual(decodeHeader(REAL_CHALLENGE).accepts);
+    expect(body).not.toHaveProperty("help");
+  });
+
+  it("keeps a refused payment's reason when only the challenge carries it", async () => {
+    const h = harness("mainnet", new StubSettlementReader(), ask, undefined, REAL_CHALLENGE);
+    const res = await h.call("/v1/quote?task_class=T1&model=A", {
+      headers: { "payment-signature": "refused-in-header" },
+    });
+    expect(res.status).toBe(402);
+    expect(((await res.json()) as { error: string }).error).toBe("invalid_signature");
+  });
+});
+
+describe("GET /.well-known/x402", () => {
+  it("lists the profile's paid routes on the origin the request came in on, cached for a minute", async () => {
+    const h = harness("mainnet");
+    const res = await h.call("/.well-known/x402", {}, "https://api.other.example");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    const body = (await res.json()) as { version: number; resources: string[]; instructions: string };
+    expect(body.version).toBe(1);
+    expect(body.resources).toEqual([
+      "https://api.other.example/v1/quote",
+      "https://api.other.example/v1/convert",
+      "https://api.other.example/v1/cost-per-correct-answer",
+    ]);
+    expect(body.instructions).toContain("Paid per call in USDC over x402");
   });
 });

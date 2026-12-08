@@ -1,4 +1,4 @@
-import { DATED_SIU_PHRASE } from "@touchstone/print";
+import { DATED_SIU_PHRASE, MAINNET_PAYMENT_NETWORKS } from "@touchstone/print";
 import { ASK_DESCRIPTION } from "../tools/ask.js";
 import { TOOL_PRICES } from "../paywall.js";
 import { PROFILES, type NetworkProfile, ownLaneNetworks } from "../networks.js";
@@ -139,7 +139,7 @@ function paidResponses(tool: ToolName): Record<string, unknown> {
     },
     "402": {
       description:
-        "Payment required. The PAYMENT-REQUIRED header carries the x402 challenge: the price, the networks accepted and the address paid. Retry with the signed payment in the PAYMENT-SIGNATURE header.",
+        "Payment required. The PAYMENT-REQUIRED header carries the x402 challenge: the price, the networks accepted and the address paid. The JSON body repeats the same challenge, decoded, for clients that read it there. Retry with the signed payment in the PAYMENT-SIGNATURE header.",
       headers: { "PAYMENT-REQUIRED": { schema: { type: "string" } } },
     },
     "422": {
@@ -157,6 +157,107 @@ function paidDescription(tool: ToolName, summary: string, profile: NetworkProfil
   const floorText =
     floors.length > 0 ? ` Networks settled one transaction per call: ${floors.join("; ")}.` : "";
   return `${summary} Price: $${usd(tool)} in USDC per call.${floorText}`;
+}
+
+/** A USD decimal string ("0.002", "$0.002") as integer millionths of a dollar, so prices compare without floats. */
+function micros(usd: string): bigint {
+  const m = /^\$?(\d+)(?:\.(\d{1,6}))?$/.exec(usd.trim());
+  if (!m) throw new Error(`Unparseable price "${usd}"`);
+  return BigInt(m[1]!) * 1_000_000n + BigInt((m[2] ?? "").padEnd(6, "0"));
+}
+
+export type PaymentPrice =
+  | { mode: "fixed"; currency: "USD"; amount: string }
+  | { mode: "dynamic"; currency: "USD"; min: string; max: string };
+
+/**
+ * `x-payment-info.price` for one paid operation priced `amount`. Circle's Gateway charges `amount`; a
+ * network settled one transaction per call charges at least its own floor (../self-settled.ts,
+ * exactRequirementsFor). Where a floor is above `amount` the 402 offers more than one amount, so the
+ * document states the range x402scan's discovery spec allows (mode "dynamic", min to max) rather
+ * than a fixed price a checker would find the 402 contradicting (x402 Doctor, 2026-12-08).
+ */
+export function paymentPrice(amount: string, profile: NetworkProfile): PaymentPrice {
+  const config = PROFILES[profile];
+  const asked = amount.replace(/^\$/, "");
+  const charged = [
+    ...(config.circle.networks.length > 0 ? [asked] : []),
+    ...ownLaneNetworks(config).map((n) => {
+      const floor = n.minimumPriceUsd.replace(/^\$/, "");
+      return micros(floor) > micros(asked) ? floor : asked;
+    }),
+  ];
+  if (charged.length === 0) return { mode: "fixed", currency: "USD", amount: asked };
+  const sorted = [...charged].sort((a, b) => (micros(a) < micros(b) ? -1 : micros(a) > micros(b) ? 1 : 0));
+  const min = sorted[0]!;
+  const max = sorted[sorted.length - 1]!;
+  return micros(min) === micros(max)
+    ? { mode: "fixed", currency: "USD", amount: min }
+    : { mode: "dynamic", currency: "USD", min, max };
+}
+
+const priceText = (p: PaymentPrice): string =>
+  p.mode === "fixed" ? `$${p.amount}` : `$${p.min} to $${p.max}`;
+
+/** A CAIP-2 id with its plain name where @touchstone/print's network list has one. */
+const networkName = (caip2: string): string => {
+  const known = MAINNET_PAYMENT_NETWORKS.find((n) => n.caip2 === caip2);
+  return known ? `${known.name} (${caip2})` : caip2;
+};
+
+/**
+ * `info.x-guidance`: how an agent uses this API, in one paragraph (x402scan's integration spec reads
+ * it; x402 Doctor flagged its absence, 2026-12-08). Built from the document's own routes, summaries
+ * and prices and the profile's own networks, so it cannot name a route, a price or a network the
+ * service does not offer.
+ */
+function guidance(paths: Record<string, unknown>, config: (typeof PROFILES)[NetworkProfile]): string {
+  const free: string[] = [];
+  const paid: string[] = [];
+  for (const [path, operations] of Object.entries(paths) as [string, Record<string, Record<string, unknown>>][]) {
+    // One line per route: GET where it exists (the form a probe uses), otherwise the route's only method.
+    const method = operations.get ? "get" : Object.keys(operations)[0]!;
+    const op = operations[method]!;
+    const summary = String(op.summary ?? "").replace(/ \(free\)$/, "");
+    const line = `${method.toUpperCase()} ${path}: ${summary}`;
+    const info = op["x-payment-info"] as { price: PaymentPrice } | undefined;
+    if (info) paid.push(`${line} (${priceText(info.price)})`);
+    else free.push(line);
+  }
+  const ways = [
+    ...(config.circle.networks.length > 0
+      ? [
+          `Circle Gateway on ${config.circle.networks.map(networkName).join(" or ")}, from USDC deposited in Circle's Gateway Wallet beforehand, at the route's lowest price`,
+        ]
+      : []),
+    ...ownLaneNetworks(config).map((n) => `${n.name} on ${n.network}, at least $${n.minimumPriceUsd.replace(/^\$/, "")} per call`),
+  ];
+  return [
+    `Start with the free routes. ${free.join(". ")}.`,
+    `Paid per call in USDC over x402: ${paid.join("; ")}.`,
+    "Call a paid route without a payment first: the HTTP 402 answer lists each way to pay and its amount, in the PAYMENT-REQUIRED header and again in the JSON body.",
+    `Ways to pay: ${ways.join("; ")}.`,
+    "Once a payment is attached, the arguments are checked before it settles: a quote, conversion or ranking that cannot be answered is refused and nothing is charged.",
+    "The same tools are served over MCP at /mcp.",
+  ].join(" ");
+}
+
+/**
+ * GET /.well-known/x402: the paid routes as absolute URLs, the fallback x402scan's discovery spec reads
+ * after /openapi.json (x402 Doctor flagged its absence, 2026-12-08). Derived from the OpenAPI document
+ * itself, so the two always list the same routes.
+ */
+export function wellKnownX402(doc: OpenApiDocument): { version: 1; resources: string[]; instructions: string } {
+  const origin = (doc.servers as { url: string }[])[0]!.url;
+  const paths = doc.paths as Record<string, Record<string, Record<string, unknown>>>;
+  const resources = Object.entries(paths)
+    .filter(([, operations]) => Object.values(operations).some((op) => op["x-payment-info"] !== undefined))
+    .map(([path]) => `${origin}${path}`);
+  return {
+    version: 1,
+    resources,
+    instructions: String((doc.info as Record<string, unknown>)["x-guidance"] ?? ""),
+  };
 }
 
 const quoteParams = (): Schema[] => [
@@ -556,10 +657,7 @@ export function buildOpenApi(options: {
     for (const operation of Object.values(operations)) {
       const amount = operation["x-price-usd"];
       if (typeof amount === "string" && amount !== "") {
-        operation["x-payment-info"] = {
-          protocols: ["x402"],
-          price: { mode: "fixed", currency: "USD", amount },
-        };
+        operation["x-payment-info"] = { protocols: ["x402"], price: paymentPrice(amount, profile) };
       }
     }
   }
@@ -581,6 +679,7 @@ export function buildOpenApi(options: {
         `${SIU_DEFINITION} ` +
         "GET /v1/index returns the print and is free. The other routes are paid per call in USDC over x402: until a payment is attached they answer HTTP 402 with the price and the networks accepted. " +
         "The same five tools are also served over MCP at /mcp.",
+      "x-guidance": guidance(paths, config),
       "x-touchstone-networks": networks,
       "x-touchstone-network-profile": profile,
     },
