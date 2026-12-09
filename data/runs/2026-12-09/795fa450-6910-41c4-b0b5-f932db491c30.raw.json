@@ -1,0 +1,39 @@
+{
+  "id": "73ac52f4-a3f6-9ff4-a80e-59d50281fdea",
+  "object": "chat.completion",
+  "created": 1796776946,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "95DE2E\nDCDD4C\nEFD16F\n7EF481",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nI found four access codes in the document. The lower annex is 95DE2E. The lower annex is DCDD4C. The western annex is EFD16F. The northern annex is 7EF481.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22366,
+    "completion_tokens": 19,
+    "total_tokens": 22958,
+    "prompt_tokens_details": {
+      "text_tokens": 22366,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 573,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 465560000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}

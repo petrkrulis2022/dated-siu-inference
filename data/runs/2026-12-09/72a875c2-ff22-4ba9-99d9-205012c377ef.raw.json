@@ -1,0 +1,39 @@
+{
+  "id": "8a5bce25-b085-975a-884c-cce3634f91e5",
+  "object": "chat.completion",
+  "created": 1796776942,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "C70E6D\n469819\nD51042\nF446B2",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nI found four access codes. The eastern annex is C70E6D. The northern annex is 469819. The lower annex is D51042. Another lower annex entry is F446B2.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 21758,
+    "completion_tokens": 17,
+    "total_tokens": 22137,
+    "prompt_tokens_details": {
+      "text_tokens": 21758,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 362,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 440620000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}

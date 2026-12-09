@@ -1,52 +1,53 @@
 {
   "version": "SIU-2026a",
-  "print_id": "2026-12-08",
-  "date": "2026-12-08",
+  "print_id": "2026-12-09",
+  "date": "2026-12-09",
   "status": "provisional",
   "basket_costs": [
     {
       "model_id": "deepseek-v3.2",
-      "cost_usd": "0.001835"
+      "cost_usd": "0.001804"
     },
     {
       "model_id": "llama-3.3-70b-deepinfra",
-      "cost_usd": "0.000719"
+      "cost_usd": "0.000705"
     },
     {
       "model_id": "mistral-small-3.2-24b-instruct",
-      "cost_usd": "0.000659"
+      "cost_usd": "0.000646"
     },
     {
       "model_id": "mistral-small-3.2-24b-deepinfra",
-      "cost_usd": "0.000549"
+      "cost_usd": "0.000539"
     },
     {
       "model_id": "qwen-2.5-72b-instruct",
-      "cost_usd": "0.002547"
+      "cost_usd": "0.002499"
     },
     {
       "model_id": "claude-sonnet-5",
-      "cost_usd": "0.023732"
+      "cost_usd": "0.023287"
     },
     {
       "model_id": "gpt-5.1",
-      "cost_usd": "0.009218"
+      "cost_usd": "0.009051"
     },
     {
       "model_id": "gemini-3.1-pro-preview",
-      "cost_usd": "0.029016"
+      "cost_usd": "0.029016",
+      "carried_forward_from": "2026-12-08"
     },
     {
       "model_id": "grok-4.6",
-      "cost_usd": "0.016493"
+      "cost_usd": "0.016477"
     },
     {
       "model_id": "claude-haiku-4-5",
-      "cost_usd": "0.007783"
+      "cost_usd": "0.007632"
     },
     {
       "model_id": "gpt-5.4-mini",
-      "cost_usd": "0.005407"
+      "cost_usd": "0.005292"
     }
   ],
   "weights": {
@@ -98,80 +99,80 @@
       }
     ]
   },
-  "dated_siu": "0.009735",
+  "dated_siu": "0.009636",
   "exchange_rate_table": [
     {
       "model_id": "deepseek-v3.2",
       "usd_per_siu": "0.0018",
-      "spread_to_index": "-0.8115",
-      "siu_per_usd": "545.0"
+      "spread_to_index": "-0.8128",
+      "siu_per_usd": "554.3"
     },
     {
       "model_id": "llama-3.3-70b-deepinfra",
       "usd_per_siu": "0.0007",
-      "spread_to_index": "-0.9261",
-      "siu_per_usd": "1390.8"
+      "spread_to_index": "-0.9269",
+      "siu_per_usd": "1419.1"
     },
     {
       "model_id": "mistral-small-3.2-24b-instruct",
-      "usd_per_siu": "0.0007",
-      "spread_to_index": "-0.9324",
-      "siu_per_usd": "1518.3"
+      "usd_per_siu": "0.0006",
+      "spread_to_index": "-0.9329",
+      "siu_per_usd": "1546.8"
     },
     {
       "model_id": "mistral-small-3.2-24b-deepinfra",
       "usd_per_siu": "0.0005",
-      "spread_to_index": "-0.9436",
-      "siu_per_usd": "1821.7"
+      "spread_to_index": "-0.9441",
+      "siu_per_usd": "1855.7"
     },
     {
       "model_id": "qwen-2.5-72b-instruct",
       "usd_per_siu": "0.0025",
-      "spread_to_index": "-0.7384",
-      "siu_per_usd": "392.6"
+      "spread_to_index": "-0.7406",
+      "siu_per_usd": "400.1"
     },
     {
       "model_id": "claude-sonnet-5",
-      "usd_per_siu": "0.0237",
-      "spread_to_index": "1.4377",
-      "siu_per_usd": "42.1"
+      "usd_per_siu": "0.0233",
+      "spread_to_index": "1.4168",
+      "siu_per_usd": "42.9"
     },
     {
       "model_id": "gpt-5.1",
-      "usd_per_siu": "0.0092",
-      "spread_to_index": "-0.0532",
-      "siu_per_usd": "108.4"
+      "usd_per_siu": "0.0091",
+      "spread_to_index": "-0.0606",
+      "siu_per_usd": "110.4"
     },
     {
       "model_id": "gemini-3.1-pro-preview",
       "usd_per_siu": "0.0290",
-      "spread_to_index": "1.9805",
+      "spread_to_index": "2.0114",
       "siu_per_usd": "34.4"
     },
     {
       "model_id": "grok-4.6",
       "usd_per_siu": "0.0165",
-      "spread_to_index": "0.6941",
+      "spread_to_index": "0.7100",
       "siu_per_usd": "60.6"
     },
     {
       "model_id": "claude-haiku-4-5",
-      "usd_per_siu": "0.0078",
-      "spread_to_index": "-0.2005",
-      "siu_per_usd": "128.4"
+      "usd_per_siu": "0.0076",
+      "spread_to_index": "-0.2080",
+      "siu_per_usd": "131.0"
     },
     {
       "model_id": "gpt-5.4-mini",
-      "usd_per_siu": "0.0054",
-      "spread_to_index": "-0.4446",
-      "siu_per_usd": "184.9"
+      "usd_per_siu": "0.0053",
+      "spread_to_index": "-0.4508",
+      "siu_per_usd": "188.9"
     }
   ],
   "sensitivity_block": [
     {
       "policy_variant": "cache-enabled: 40% of T2 input at 10% of input price",
-      "dated_siu": "0.007095",
-      "delta": "-0.2713",
+      "dated_siu": "0.007037",
+      "delta": "-0.2697",
       "applies_to": [
         "deepseek-v3.2",
         "llama-3.3-70b-deepinfra",
@@ -188,7 +189,7 @@
     },
     {
       "policy_variant": "batch-discount: 50% off input and output",
-      "dated_siu": "0.004954",
+      "dated_siu": "0.004904",
       "delta": "-0.4911",
       "applies_to": [
         "deepseek-v3.2",
@@ -215,36 +216,36 @@
     "siu_per_usd_mode": "ROUND_DOWN",
     "notes": "Applied at publication only; all intermediate arithmetic is full-precision decimal. dated_siu rounds to significant figures, not a fixed decimal-place count, so its precision scales with the price rather than being lost as it falls (found live, 2026-09-25 — see docs/methodology.md's Rounding section). basket_cost carries more decimal places than dated_siu needs at any price level so the published print stays reproducible from its own published figures. siu_per_usd truncates so it never overstates the work a dollar buys."
   },
-  "cost_of_production_usd": "1.5566",
-  "price_snapshot_ref": "price-snapshot-merged-2026-12-08T00-38-21.824Z.json",
+  "cost_of_production_usd": "1.1006",
+  "price_snapshot_ref": "price-snapshot-merged-2026-12-09T00-38-51.384Z.json",
   "methodology_version": "v0-draft",
-  "dated_siu_median_diagnostic": "0.005407",
+  "dated_siu_median_diagnostic": "0.005292",
   "methodology_revision": "rules-2026-11-21",
-  "signature": "0x62556ea1330d3e2d59b44e8ada9c1f1c6568a75856f8414810e4d73a7efeaeab5618e85015b1277be1e0b620d982bca96d80e7e8ede4886dfd184ea2b23bd073",
+  "signature": "0xc816643fa1a8b4a106ac4751fdf4a64f4e8375f5ef79a39c405e8990f50193ee2708069f520dec95f49a16d1e56c18747f1f2f18d1e16f14b51b239600842032",
   "public_key": "0x030c598ee35bd24b6942e9155bd36c1dbbe77936c700f859e75b0168b0e25cb299",
   "anchor": {
     "chain": "base-sepolia",
     "status": "anchored",
-    "tx_hash": "0x62161f989143e9648c9b64dc4cca30048d7d817159d8b1fb5577e07898193e08",
-    "posted_at": "2026-12-08T00:41:09.000Z",
+    "tx_hash": "0xb496f16953005ba3b901c2619e4c52c3a7b23103ceb1684e848a089089b1d18d",
+    "posted_at": "2026-12-09T00:42:41.000Z",
     "additional_anchors": [
       {
         "chain": "arc-testnet",
         "status": "anchored",
-        "tx_hash": "0x875f38e62a0a76adcf76ae27566f108dfd43db1bf9292d000704f90f85284fa2",
-        "posted_at": "2026-12-08T00:41:10.000Z"
+        "tx_hash": "0x9f2cca890f1c147d4604a654af246efc30cc7acf0283a4e304255ac1bcd29f7b",
+        "posted_at": "2026-12-09T00:42:43.000Z"
       },
       {
         "chain": "base-mainnet",
         "status": "anchored",
-        "tx_hash": "0xc64f8d0dd99232b2d8e4cba9d42b336f9da049a15dac74fabc097cb817b4e3cb",
-        "posted_at": "2026-12-08T00:41:15.000Z"
+        "tx_hash": "0x49b412672145a20f229fb178659055ed8000d28a264007a57203b06585bc5d81",
+        "posted_at": "2026-12-09T00:42:45.000Z"
       },
       {
         "chain": "arc-mainnet",
         "status": "anchored",
-        "tx_hash": "0xafe2e61bb7bbddfd6c511fa2f25bb13231916e535586222eaafda8b74e0eb7f2",
-        "posted_at": "2026-12-08T00:41:18.000Z"
+        "tx_hash": "0xcbe856542665c05a660ed43119a4177c39af05fb30ea9baa777c64b0d9e8c8ad",
+        "posted_at": "2026-12-09T00:42:46.000Z"
       }
     ]
   }

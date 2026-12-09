@@ -1,0 +1,39 @@
+{
+  "id": "d7ff97ed-2619-9384-a508-5962678ddcb4",
+  "object": "chat.completion",
+  "created": 1796776942,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "74A969\n6489AD\nFBB450\n355B03",
+        "reasoning_content": "I am scanning the archive log for access codes. I will list each one in order.\n\nI found four access codes: 74A969, 6489AD, FBB450, and 355B03.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22335,
+    "completion_tokens": 15,
+    "total_tokens": 22980,
+    "prompt_tokens_details": {
+      "text_tokens": 22335,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 630,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 468120000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}
