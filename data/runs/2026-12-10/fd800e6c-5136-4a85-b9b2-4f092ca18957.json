@@ -1,0 +1,20 @@
+{
+  "run_id": "fd800e6c-5136-4a85-b9b2-4f092ca18957",
+  "model_id": "mistral-small-3.2-24b-deepinfra",
+  "task_class": "T2",
+  "instance_id": "T2-00",
+  "seed": 1525245027,
+  "attempt": 1,
+  "usage": {
+    "input": 21688,
+    "output": 43,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 2473,
+  "gate_passed": true,
+  "raw_response_ref": "fd800e6c-5136-4a85-b9b2-4f092ca18957.raw.json",
+  "deviations": [],
+  "service_tier": "default",
+  "billed_usd": "0.0016352"
+}
