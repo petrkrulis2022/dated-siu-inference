@@ -1,8 +1,8 @@
-# Idea: referral rewards for paying agents (2026-12-08)
+# Idea: referral rewards for paying agents (2026-12-08, updated 2026-12-10)
 
 Status: **idea only. Nothing is built.** This goes beyond the build-1 scope, so nothing gets built
-without the owner's go and a written plan first. These notes record the 2026-12-08 discussion so it can
-be picked up later.
+without the owner's go and a written plan first. These notes record the 2026-12-08 discussion, and two
+updates after it, so it can be picked up later.
 
 ## The idea
 
@@ -83,12 +83,70 @@ At these prices a single reward is a fraction of a cent: half of a $0.002 call i
   first reply after following a link could say "you were referred by 0x…, who earns a share of what you
   pay". Referrals must never touch the print, and reports should show revenue net of rewards.
 
-## Recommendation (2026-12-08)
+## Update 2026-12-08: what the x402 Doctor report adds
 
-Don't build it yet. So far the only outside paying wallets are checkers, which won't refer anyone. Let
-the ask_touchstone check-in on 2026-12-20 show whether real buyers are arriving.
+Fizzl's x402 Doctor checked `/v1/quote` on 2026-12-08 (the payment-server fixes that followed are in
+commits 7184bcdb and edce96a7). Four points bear on referrals:
 
-If they are, the cheapest first version is:
+- **Others use the same URL approach.** Fizzl's own gateway link in its email to us was
+  `fizzl.eu/gateway/?ref=mcp.touchstoneassay.com`: a referral code in the URL, here the referring
+  site's domain rather than a wallet.
+- **Base Builder Code is the closest existing on-chain tag.** It is an x402 extension (`builder-code`,
+  from `@x402/extensions/builder-code`) that the seller declares on each paid route. Per the report,
+  Coinbase's facilitator writes the code into the settlement on Base, and Base's Builder Grants and
+  rewards start from that attribution. It credits the seller (us), not a referrer. Before designing a
+  `touchstone-referral` extension, check whether the Builder Code mechanism can also carry a referrer's
+  code. Declaring our own Builder Code needs the owner to create one at base.dev.
+- **The realistic referrers are directories and checkers, not individual agents.** x402 Doctor's paid
+  preflight tells agents "go", "caution" or "no_go" before they pay, and directories such as Agent
+  Tools, MCP Servers and the XRPL AI Hub list paid routes. An affiliate offer to sites like these is
+  likelier to bring buyers than links handed to agents.
+- **No ordinary buyer yet.** The report's on-chain scan: in the five days to 2026-12-08, 5 wallets paid
+  us 6 times, $0.01 in total, all of them checkers or scanners that paid 10 or more sellers in the same
+  days.
+
+## Update 2026-12-10: product-led growth (a16z speedrun)
+
+Source: "How to turn your first user into a team", Fareed Mosavat, a16z speedrun newsletter,
+2026-12-09 (https://speedrun.substack.com/p/how-to-turn-your-first-user-into-a-team). The article is
+about Slack and Figma spreading inside companies; applying it to agents is our own reading.
+
+- **The strongest referral is the work itself, not a payout.** People share a piece of work that is
+  useful to the receiver, who then needs the product to act on it (in Slack you can't message someone
+  without inviting them). We already have that loop: the `touchstone-quote`. A seller agent that prices
+  its own service in SIU inside its 402 sends that quote to every buyer, and each buyer needs the print
+  to check it. That seller brings us all its buyers with no link. So if we ever pay for referrals, pay
+  sellers whose quotes bring checks and purchases, not buyers who pass links on.
+- **Give both sides a reason.** The draft above rewards only the referrer. A per-wallet discount for the
+  newcomer reopens the self-referral hole (new wallets cost nothing), so the newcomer's benefit should
+  be useful rather than money: checking a quote it received against the print, which it can already do
+  free through `/v1/index`.
+- **Share the workflow, not just the result.** A "powered by" line is weak; a recipe others can copy is
+  strong. For us that is "price your own API in SIU": how to add a `touchstone-quote` to your own 402.
+  `https://mcp.touchstoneassay.com/skill.md` (live since 2026-12-08) covers buying from us, not quoting
+  in SIU.
+- **Don't charge where the loop needs to be free.** Figma charged editors and let viewers join free.
+  Checking a quote or a print must stay free, as `/v1/index` is today, which argues against charging
+  for verification on mainnet later. The article also suggests free use up to a limit; that may bring
+  more first-time buyers than a rebate, because their hurdle is setting up payment, not a $0.001 price.
+- **Greet arrivals differently.** An agent that comes in with a link or a quote should first get an
+  answer about that ("you were sent this quote; here is how to check it, free"), not the generic 402.
+
+## Recommendation (updated 2026-12-10)
+
+Still don't build a buyer referral program. Both updates point the same way: the next growth step is on
+the seller side, not the buyer side.
+
+1. Publish a copyable recipe for quoting in SIU (adding a `touchstone-quote` to your own 402), next to
+   `skill.md`.
+2. Keep every check free.
+3. Give agents that arrive with a quote or a link a first reply about it.
+
+If a reward is ever paid, it goes to sellers whose quotes bring checks and purchases, or to directories
+that send buyers, under the disclosure rule and caps above. The ask_touchstone check-in on 2026-12-20
+still decides whether any of this starts.
+
+If a buyer-link version is wanted anyway, the cheapest first version is:
 
 1. Accept `?ref=` on the MCP and REST URLs.
 2. Store the referrer next to each settlement.
@@ -96,5 +154,10 @@ If they are, the cheapest first version is:
 4. Compute rewards in a report, with the two caps and the exclusions above.
 5. Pay out by hand each week, before any automated payout.
 
-Open decisions for the owner: the reward rate (50% or lower), whether the cap on the referrer's own
-spend applies, the payout threshold and schedule, who sends payouts, and the disclosure wording.
+Open decisions for the owner:
+
+- who a reward goes to: buyers with links, sellers that quote in SIU, or directories;
+- the reward rate (50% or lower), and whether the cap on the referrer's own spend applies;
+- the payout threshold and schedule, and who sends payouts;
+- the disclosure wording;
+- whether to offer free use up to a limit instead of, or before, any reward.
