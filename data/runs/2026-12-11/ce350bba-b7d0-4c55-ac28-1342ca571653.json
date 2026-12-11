@@ -1,0 +1,20 @@
+{
+  "run_id": "ce350bba-b7d0-4c55-ac28-1342ca571653",
+  "model_id": "qwen-2.5-72b-instruct",
+  "task_class": "T3",
+  "instance_id": "T3-03",
+  "seed": 3331507141,
+  "attempt": 1,
+  "usage": {
+    "input": 105,
+    "output": 61,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 1507,
+  "gate_passed": true,
+  "raw_response_ref": "ce350bba-b7d0-4c55-ac28-1342ca571653.raw.json",
+  "deviations": [],
+  "service_tier": "default",
+  "billed_usd": "0.0000622"
+}
