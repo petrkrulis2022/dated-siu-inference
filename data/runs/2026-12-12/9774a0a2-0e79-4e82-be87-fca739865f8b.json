@@ -1,0 +1,20 @@
+{
+  "run_id": "9774a0a2-0e79-4e82-be87-fca739865f8b",
+  "model_id": "deepseek-v3.2",
+  "task_class": "T1",
+  "instance_id": "T1-00",
+  "seed": 1575113754,
+  "attempt": 1,
+  "usage": {
+    "input": 932,
+    "output": 64,
+    "cached_input": 192,
+    "reasoning": 0
+  },
+  "latency_ms": 2332,
+  "gate_passed": true,
+  "raw_response_ref": "9774a0a2-0e79-4e82-be87-fca739865f8b.raw.json",
+  "deviations": [],
+  "service_tier": "default",
+  "billed_usd": "0.00024168"
+}

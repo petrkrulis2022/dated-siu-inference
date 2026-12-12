@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-Eu5YgC8qDbgv8dil9Uo7UF2b38gHS",
+  "object": "chat.completion",
+  "created": 1797036442,
+  "model": "gpt-5.4-mini-2026-03-17",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "FA06BE\n321E63\n329B7F\n5ECAE4",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 21156,
+    "completion_tokens": 20,
+    "total_tokens": 21176,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}
