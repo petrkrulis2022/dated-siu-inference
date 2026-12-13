@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EuS500ABU4I0BrG4oqSt3gHiMW331",
+  "object": "chat.completion",
+  "created": 1797123014,
+  "model": "gpt-5.4-mini-2026-03-17",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"tracking_id\":\"SH-766D03\",\"origin_city\":\"Cebu\",\"destination_city\":\"Gdansk\",\"weight_kg\":492,\"status\":\"delivered\",\"priority\":\"express\"}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 909,
+    "completion_tokens": 41,
+    "total_tokens": 950,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

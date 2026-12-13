@@ -2740,5 +2740,23 @@
     "date": "2026-12-12",
     "status": "provisional",
     "dated_siu": "0.007482"
+  },
+  {
+    "print_id": "2026-12-13-commodity",
+    "date": "2026-12-13",
+    "status": "provisional",
+    "dated_siu": "0.001410"
+  },
+  {
+    "print_id": "2026-12-13-frontier",
+    "date": "2026-12-13",
+    "status": "provisional",
+    "dated_siu": "0.01243"
+  },
+  {
+    "print_id": "2026-12-13",
+    "date": "2026-12-13",
+    "status": "provisional",
+    "dated_siu": "0.007532"
   }
 ]

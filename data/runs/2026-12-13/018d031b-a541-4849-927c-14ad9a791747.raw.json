@@ -1,0 +1,39 @@
+{
+  "id": "11ebbd39-a8a9-9a6a-8ca6-55ae9c4753e6",
+  "object": "chat.completion",
+  "created": 1797123005,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "A6200D\n34120D\nE61F6E\n54E472",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nI found four access codes in the log: A6200D, 34120D, E61F6E, and 54E472.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22474,
+    "completion_tokens": 18,
+    "total_tokens": 23113,
+    "prompt_tokens_details": {
+      "text_tokens": 22474,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 621,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 470540000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}
