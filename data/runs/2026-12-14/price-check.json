@@ -1,0 +1,161 @@
+{
+  "print_id": "2026-12-14",
+  "date": "2026-12-14",
+  "price_snapshot_ref": "price-snapshot-merged-2026-12-14T00-49-14.034Z.json",
+  "tolerance": "0.01",
+  "flagged": false,
+  "rows": [
+    {
+      "model_id": "deepseek-v3.2",
+      "calls": 15,
+      "calls_billed": 15,
+      "billed_usd": "0.02925138",
+      "listed_usd": "0.02925138",
+      "gap": "0",
+      "tiers_served": {
+        "default": 15
+      },
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    },
+    {
+      "model_id": "llama-3.3-70b-deepinfra",
+      "calls": 15,
+      "calls_billed": 15,
+      "billed_usd": "0.01139294",
+      "listed_usd": "0.01139294",
+      "gap": "0",
+      "tiers_served": {
+        "default": 15
+      },
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    },
+    {
+      "model_id": "mistral-small-3.2-24b-instruct",
+      "calls": 15,
+      "calls_billed": 15,
+      "billed_usd": "0.01046473",
+      "listed_usd": "0.01046473",
+      "gap": "0",
+      "tiers_served": {
+        "none": 15
+      },
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    },
+    {
+      "model_id": "mistral-small-3.2-24b-deepinfra",
+      "calls": 15,
+      "calls_billed": 15,
+      "billed_usd": "0.008722025",
+      "listed_usd": "0.008722025",
+      "gap": "0",
+      "tiers_served": {
+        "default": 15
+      },
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    },
+    {
+      "model_id": "qwen-2.5-72b-instruct",
+      "calls": 15,
+      "calls_billed": 15,
+      "billed_usd": "0.0404874",
+      "listed_usd": "0.0404874",
+      "gap": "0",
+      "tiers_served": {
+        "default": 15
+      },
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    },
+    {
+      "model_id": "claude-sonnet-5",
+      "calls": 15,
+      "calls_billed": 0,
+      "billed_usd": null,
+      "listed_usd": null,
+      "gap": null,
+      "tiers_served": {
+        "standard": 15
+      },
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    },
+    {
+      "model_id": "gpt-5.1",
+      "calls": 15,
+      "calls_billed": 0,
+      "billed_usd": null,
+      "listed_usd": null,
+      "gap": null,
+      "tiers_served": {
+        "default": 15
+      },
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    },
+    {
+      "model_id": "gemini-3.1-pro-preview",
+      "calls": 0,
+      "calls_billed": 0,
+      "billed_usd": null,
+      "listed_usd": null,
+      "gap": null,
+      "tiers_served": {},
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    },
+    {
+      "model_id": "grok-4.6",
+      "calls": 15,
+      "calls_billed": 15,
+      "billed_usd": "0.264174",
+      "listed_usd": "0.264174",
+      "gap": "0",
+      "tiers_served": {
+        "default": 15
+      },
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    },
+    {
+      "model_id": "claude-haiku-4-5",
+      "calls": 15,
+      "calls_billed": 0,
+      "billed_usd": null,
+      "listed_usd": null,
+      "gap": null,
+      "tiers_served": {
+        "standard": 15
+      },
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    },
+    {
+      "model_id": "gpt-5.4-mini",
+      "calls": 15,
+      "calls_billed": 0,
+      "billed_usd": null,
+      "listed_usd": null,
+      "gap": null,
+      "tiers_served": {
+        "default": 15
+      },
+      "calls_off_declared_tier": 0,
+      "flagged": false,
+      "reasons": []
+    }
+  ]
+}

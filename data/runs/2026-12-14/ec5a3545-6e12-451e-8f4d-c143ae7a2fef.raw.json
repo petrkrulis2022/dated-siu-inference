@@ -1,0 +1,46 @@
+{
+  "id": "gen-1797209368-xUB2pB6uNYZxOrBn8Qmg",
+  "object": "chat.completion",
+  "created": 1797209368,
+  "model": "meta-llama/llama-3.3-70b-instruct",
+  "provider": "DeepInfra",
+  "system_fingerprint": null,
+  "service_tier": "default",
+  "choices": [
+    {
+      "index": 0,
+      "logprobs": null,
+      "finish_reason": "stop",
+      "native_finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "2D9939\nC630B2\nF8B613\n1D38DF",
+        "refusal": null,
+        "reasoning": null
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 21495,
+    "completion_tokens": 20,
+    "total_tokens": 21515,
+    "cost": 0.0021559,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 0.0021559,
+      "upstream_inference_prompt_cost": 0.0021495,
+      "upstream_inference_completions_cost": 0.0000064
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  }
+}

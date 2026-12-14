@@ -1,0 +1,20 @@
+{
+  "run_id": "722d147a-6987-4fcc-a725-7bee3f0436f8",
+  "model_id": "qwen-2.5-72b-instruct",
+  "task_class": "T1",
+  "instance_id": "T1-00",
+  "seed": 4277500998,
+  "attempt": 1,
+  "usage": {
+    "input": 772,
+    "output": 62,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 1746,
+  "gate_passed": true,
+  "raw_response_ref": "722d147a-6987-4fcc-a725-7bee3f0436f8.raw.json",
+  "deviations": [],
+  "service_tier": "default",
+  "billed_usd": "0.00030272"
+}
