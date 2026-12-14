@@ -59,6 +59,28 @@ describe("the cost arithmetic", () => {
 });
 
 describe("createRouteGuard", () => {
+  it("facilitator mode leaves the route out, without an alert, when Coinbase refuses this data centre's location", async () => {
+    const { sink, sent } = alerts();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const g = createRouteGuard({
+      settler: "cdp",
+      network: "eip155:8453",
+      priceUsd: "0.002",
+      rpcUrl: "x",
+      alerts: sink,
+      credentials: async () => ({
+        ok: false,
+        status: 403,
+        locationBlocked: true,
+        reason: "Coinbase refuses requests from this data centre's location (Cloudflare 1009)",
+      }),
+    });
+    expect(await g.offered()).toBe(false);
+    expect(sent).toEqual([]);
+    expect(warn.mock.calls.flat().join(" ")).toContain("Cloudflare 1009");
+    warn.mockRestore();
+  });
+
   it("facilitator mode keeps the route on at $0.002, free tier or paid", async () => {
     for (const n of [0, 5000]) {
       const { sink, sent } = alerts();

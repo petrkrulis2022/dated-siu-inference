@@ -27,6 +27,20 @@ import type {
 
 export const CDP_FACILITATOR_URL = "https://api.cdp.coinbase.com/platform/v2/x402";
 
+/**
+ * Cloudflare's "country or region banned" answer (error 1009): a 403 whose body reads
+ * "error code: 1009". Coinbase's API sits behind Cloudflare, and this server runs in the Cloudflare
+ * data centre nearest each caller, so it can be refused for where it is running, with nothing wrong
+ * with our credentials. Circle's API refused us exactly so on 2026-12-12.
+ */
+export function isLocationBlock(status: number, body: string): boolean {
+  return status === 403 && /error code:\s*1009/i.test(body);
+}
+
+/** What a buyer is told when Coinbase refuses this data centre's location. */
+export const LOCATION_BLOCKED_REASON =
+  "the payment service refuses requests from the location this call was served from (Cloudflare 1009); nothing was charged";
+
 export interface CdpCredentials {
   /** CDP_API_KEY_ID: the key's id. */
   apiKeyId: string;
@@ -124,7 +138,10 @@ export function createCdpSettler(creds: CdpCredentials, options: CdpSettlerOptio
   const doFetch: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
   const now = options.now ?? (() => new Date());
 
-  async function post<T>(op: "verify" | "settle", body: unknown): Promise<{ status: number; data: T | undefined }> {
+  async function post<T>(
+    op: "verify" | "settle",
+    body: unknown,
+  ): Promise<{ status: number; data: T | undefined; text: string }> {
     const path = `${basePath}/${op}`;
     const jwt = await cdpJwt(creds, { method: "POST", host: base.host, path }, now());
     const response = await doFetch(`${base.origin}${path}`, {
@@ -139,7 +156,7 @@ export function createCdpSettler(creds: CdpCredentials, options: CdpSettlerOptio
     } catch {
       data = undefined;
     }
-    return { status: response.status, data };
+    return { status: response.status, data, text };
   }
 
   const bodyOf = (payload: PaymentPayload, requirements: ExactRequirements) => ({
@@ -151,6 +168,9 @@ export function createCdpSettler(creds: CdpCredentials, options: CdpSettlerOptio
   /** /verify: free at Coinbase, moves nothing. */
   async function verify(payload: PaymentPayload, requirements: ExactRequirements): Promise<VerifyOutcome> {
     const verified = await post<VerifyBody>("verify", bodyOf(payload, requirements));
+    if (isLocationBlock(verified.status, verified.text)) {
+      return { ok: false, reason: LOCATION_BLOCKED_REASON };
+    }
     if (verified.status === 401 || verified.status === 403) {
       return { ok: false, reason: `facilitator refused our credentials (${verified.status})` };
     }
@@ -209,7 +229,8 @@ export function createCdpSettler(creds: CdpCredentials, options: CdpSettlerOptio
 
 export type SupportedCheck =
   | { ok: true; exactOn: string[] }
-  | { ok: false; reason: string; status?: number };
+  /** `locationBlocked`: refused for where this server runs (isLocationBlock), not for our credentials. */
+  | { ok: false; reason: string; status?: number; locationBlocked?: boolean };
 
 /**
  * One authenticated, read-only call: GET /supported. Free, moves nothing, and answers two questions
@@ -229,6 +250,15 @@ export async function cdpSupported(
     headers: { Authorization: `Bearer ${jwt}` },
   });
   if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    if (isLocationBlock(response.status, text)) {
+      return {
+        ok: false,
+        status: response.status,
+        locationBlocked: true,
+        reason: "Coinbase refuses requests from this data centre's location (Cloudflare 1009)",
+      };
+    }
     return {
       ok: false,
       status: response.status,

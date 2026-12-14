@@ -151,6 +151,7 @@ export function createToolPaywall(
             settlers: selfSettled.settlers,
             payTo: sellerAddress,
             ...(selfSettled.offered ? { offered: selfSettled.offered } : {}),
+            description: PAYMENT_DESCRIPTION,
           });
   // The SIU price goes on last, so it prices every offer in the finished 402, Kite's included.
   const siuPricing = options.siuPricing;

@@ -129,7 +129,10 @@ export interface RouteGuardDeps {
    * credentials, or the network missing from its list, take the option out; an unreachable Coinbase
    * does not (a payment then fails at /verify, before any money moves).
    */
-  credentials?: () => Promise<{ ok: true; exactOn: string[] } | { ok: false; reason: string; status?: number }>;
+  credentials?: () => Promise<
+    | { ok: true; exactOn: string[] }
+    | { ok: false; reason: string; status?: number; locationBlocked?: boolean }
+  >;
   /** The route's lowest price in dollars: the network's minimum (every paid tool costs at least that). */
   priceUsd: string;
   db?: D1Like;
@@ -172,6 +175,13 @@ export function createRouteGuard(deps: RouteGuardDeps): { offered: () => Promise
         check = await deps.credentials();
       } catch {
         check = undefined;
+      }
+      // Refused for where this isolate runs, not for our credentials: nothing for the owner to fix,
+      // and a payment could not settle from here, so the route stays out of this isolate's 402s
+      // (re-checked after the TTL). No alert.
+      if (check && !check.ok && check.locationBlocked) {
+        console.warn(`[standard-route] ${check.reason}; route not offered from this data centre`);
+        return false;
       }
       if (check && !check.ok && (check.status === 401 || check.status === 403)) {
         await deps.alerts.alert(

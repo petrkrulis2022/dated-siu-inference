@@ -5,6 +5,7 @@ import {
   GATEWAY_BATCHED_NAME,
   KITE_MAINNET,
   KITE_TESTNET,
+  NO_PAYMENT_OPTION,
   exactRequirementsFor,
   withSelfSettledNetworks,
   type SelfSettler,
@@ -365,5 +366,138 @@ describe("the standard route's minimum", () => {
     expect(base.minimumPriceUsd).toBe(STANDARD_ROUTE.minimumUsd);
     expect(sepolia.minimumPriceUsd).toBe(STANDARD_ROUTE.minimumUsd);
     expect(base.asset).toBe(STANDARD_ROUTE.assetAddress);
+  });
+});
+
+describe("an unpaid call when Circle's middleware cannot build its 402", () => {
+  // What Circle's middleware (@circle-fin/x402-batching 3.3.0) does when Circle's list of networks
+  // cannot be fetched: a 500 with the error, no PAYMENT-REQUIRED (2026-12-12: "error code: 1009").
+  const circleFailing = (status: number, message: string) =>
+    vi.fn<ToolMiddleware>((_req: Request, res: Response) => {
+      res.statusCode = status;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ error: "Payment processing error", message }));
+    });
+  const opts = (offered?: (n: string) => Promise<boolean>) => ({
+    networks: [BASE_SEPOLIA_USDC, KITE_TESTNET],
+    payTo: TREASURY,
+    settlers: {},
+    description: "Touchstone Assay: paid",
+    timeoutMs: 20,
+    ...(offered ? { offered } : {}),
+  });
+  const networksOf = (h: string) => decode(h).accepts.map((a: { network: string }) => a.network);
+  const req = { headers: {}, url: "/v1/quote" } as unknown as Request;
+
+  it("still answers 402 with our own offers, standard route first, and logs why", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { res, headers } = fakeRes();
+    await withSelfSettledNetworks(
+      "$0.001",
+      circleFailing(500, "Circle Gateway getSupported failed (403): error code: 1009"),
+      opts(),
+    )(req, res, vi.fn());
+    expect(res.statusCode).toBe(402);
+    expect(networksOf(headers["PAYMENT-REQUIRED"] as string)).toEqual(["eip155:84532", "eip155:2368"]);
+    expect(decode(headers["PAYMENT-REQUIRED"] as string)).toMatchObject({
+      x402Version: 2,
+      resource: { url: "/v1/quote", description: "Touchstone Assay: paid", mimeType: "application/json" },
+    });
+    expect(res.body).toBe("{}");
+    expect(warn.mock.calls.flat().join(" ")).toContain("error code: 1009");
+    warn.mockRestore();
+  });
+
+  it("does the same when Circle lists no usable network (its 503)", async () => {
+    const { res, headers } = fakeRes();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await withSelfSettledNetworks("$0.001", circleFailing(503, "No payment networks available"), opts())(
+      req,
+      res,
+      vi.fn(),
+    );
+    expect(res.statusCode).toBe(402);
+    expect(networksOf(headers["PAYMENT-REQUIRED"] as string)).toEqual(["eip155:84532", "eip155:2368"]);
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it("answers 503 saying nothing was charged when no offer of ours is left either", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { res, headers } = fakeRes();
+    await withSelfSettledNetworks(
+      "$0.001",
+      circleFailing(500, "Circle Gateway getSupported failed (403): error code: 1009"),
+      opts(async () => false),
+    )(req, res, vi.fn());
+    expect(res.statusCode).toBe(503);
+    expect(headers["PAYMENT-REQUIRED"]).toBeUndefined();
+    expect(JSON.parse(res.body)).toEqual({ error: NO_PAYMENT_OPTION });
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it("does not wait on a Circle that never answers, and ignores it if it answers late", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let late: ((res: Response) => void) | undefined;
+    const hanging = vi.fn<ToolMiddleware>(
+      (_req: Request, res: Response) =>
+        new Promise<void>((resolve) => {
+          late = (r) => {
+            r.statusCode = 500;
+            r.setHeader("Content-Type", "text/plain");
+            r.end("late");
+            resolve();
+          };
+          void res;
+        }),
+    );
+    const { res, headers } = fakeRes();
+    const ended = vi.spyOn(res, "end");
+    const run = withSelfSettledNetworks("$0.001", hanging, opts())(req, res, vi.fn());
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(1), { timeout: 1000 });
+    expect(res.statusCode).toBe(402);
+    expect(networksOf(headers["PAYMENT-REQUIRED"] as string)).toEqual(["eip155:84532", "eip155:2368"]);
+    late?.(res);
+    await run;
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(headers["Content-Type"]).toBe("application/json");
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it("keeps an offer whose cost check does not answer in time", async () => {
+    const { res, headers } = fakeRes();
+    await withSelfSettledNetworks("$0.001", fakeCircle(), opts(() => new Promise<boolean>(() => undefined)))(
+      req,
+      res,
+      vi.fn(),
+    );
+    expect(networksOf(headers["PAYMENT-REQUIRED"] as string)).toContain("eip155:84532");
+  });
+
+  it("leaves Circle's own 402 as it was when Circle answers, and never answers twice", async () => {
+    const { res, headers } = fakeRes();
+    const ended = vi.spyOn(res, "end");
+    await withSelfSettledNetworks("$0.001", fakeCircle(), opts())(req, res, vi.fn());
+    await new Promise((r) => setTimeout(r, 40)); // past timeoutMs
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(networksOf(headers["PAYMENT-REQUIRED"] as string)).toEqual([
+      "eip155:84532",
+      "eip155:84532",
+      "eip155:5042002",
+      "eip155:2368",
+    ]);
+  });
+
+  it("sets its 402 through the header hook it was given, so an outer wrapper (the SIU price) still sees it", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { res } = fakeRes();
+    const seen: string[] = [];
+    const original = res.setHeader.bind(res);
+    res.setHeader = ((name: string, value: string) => {
+      seen.push(name);
+      return original(name, value);
+    }) as typeof res.setHeader;
+    await withSelfSettledNetworks("$0.001", circleFailing(500, "down"), opts())(req, res, vi.fn());
+    expect(seen).toContain("PAYMENT-REQUIRED");
+    vi.mocked(console.warn).mockRestore();
   });
 });

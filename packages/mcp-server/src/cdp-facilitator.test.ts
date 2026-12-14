@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { CDP_FACILITATOR_URL, cdpJwt, cdpSupported, createCdpSettler } from "./cdp-facilitator.js";
+import {
+  CDP_FACILITATOR_URL,
+  LOCATION_BLOCKED_REASON,
+  cdpJwt,
+  cdpSupported,
+  createCdpSettler,
+  isLocationBlock,
+} from "./cdp-facilitator.js";
 import { BASE_MAINNET_USDC, exactRequirementsFor, type PaymentPayload } from "./self-settled.js";
 
 const TREASURY = "0xB514882859f43DbF3df664C899D707f649E0CF4A";
@@ -178,5 +185,35 @@ describe("createCdpSettler's two steps", () => {
     expect(urls).toEqual([`${CDP_FACILITATOR_URL}/verify`]);
     expect(await settler.settle?.(payload, requirements)).toMatchObject({ ok: true, transaction: "0xtx" });
     expect(urls).toEqual([`${CDP_FACILITATOR_URL}/verify`, `${CDP_FACILITATOR_URL}/settle`]);
+  });
+});
+
+describe("a Cloudflare country block (1009) is not a credentials problem", () => {
+  // What a Cloudflare zone answers a data centre in a country it bans: 403, plain text.
+  const blocked = () => new Response("error code: 1009", { status: 403 });
+
+  it("isLocationBlock: only a 403 that says error code 1009", () => {
+    expect(isLocationBlock(403, "error code: 1009")).toBe(true);
+    expect(isLocationBlock(403, '{"errorType":"unauthorized"}')).toBe(false);
+    expect(isLocationBlock(401, "error code: 1009")).toBe(false);
+  });
+
+  it("cdpSupported reports it as the location, not as refused credentials", async () => {
+    const { secret } = await cdpStyleKey();
+    expect(await cdpSupported({ apiKeyId: "id", apiKeySecret: secret }, { fetch: vi.fn(async () => blocked()) })).toEqual({
+      ok: false,
+      status: 403,
+      locationBlocked: true,
+      reason: "Coinbase refuses requests from this data centre's location (Cloudflare 1009)",
+    });
+  });
+
+  it("verify tells the buyer it was the location and that nothing was charged", async () => {
+    const { secret } = await cdpStyleKey();
+    const settler = createCdpSettler({ apiKeyId: "id", apiKeySecret: secret }, { fetch: vi.fn(async () => blocked()) });
+    const requirements = exactRequirementsFor(BASE_MAINNET_USDC, "$0.001", TREASURY);
+    const payload = { x402Version: 2, accepted: requirements, payload: {} } as unknown as PaymentPayload;
+    expect(await settler.verify?.(payload, requirements)).toEqual({ ok: false, reason: LOCATION_BLOCKED_REASON });
+    expect(LOCATION_BLOCKED_REASON).toContain("nothing was charged");
   });
 });

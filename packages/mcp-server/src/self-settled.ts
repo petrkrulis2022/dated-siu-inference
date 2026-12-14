@@ -331,6 +331,46 @@ export interface SelfSettledOptions {
    * what is offered, never whether a buyer who paid is served.
    */
   offered?: (network: string) => Promise<boolean>;
+  /** `resource.description` of a 402 built here when Circle's middleware cannot build one. */
+  description?: string;
+  /**
+   * How long an unpaid call waits for Circle's middleware to build its 402, and for each `offered`
+   * check, before going on without it. Default CIRCLE_OFFERS_TIMEOUT_MS; tests shorten it.
+   */
+  timeoutMs?: number;
+}
+
+/**
+ * How long an unpaid call waits on Circle (and on each offer check) before answering without it.
+ * Circle's list of supported networks normally comes back well inside this, and only once per
+ * isolate; past it, a caller is better served by our own offers now than by Circle's later.
+ */
+export const CIRCLE_OFFERS_TIMEOUT_MS = 5_000;
+
+/** The 503 body when no payment option at all can be offered from where the call was served. */
+export const NO_PAYMENT_OPTION =
+  "No payment option can be offered for this call right now: the payment services this server uses did not answer it. Nothing was charged; please try again later.";
+
+/** Resolves to `fallback` if `promise` has not settled within `ms`. */
+function withDeadline<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<T>((resolve) => {
+      timer = setTimeout(() => resolve(fallback), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** The reason in a middleware's error body, kept short for a log line. */
+function reasonOf(body: unknown): string {
+  const text = typeof body === "string" ? body : "";
+  try {
+    const parsed = JSON.parse(text) as { message?: unknown; error?: unknown };
+    return String(parsed.message ?? parsed.error ?? "").slice(0, 200);
+  } catch {
+    return text.slice(0, 200);
+  }
 }
 
 /**
@@ -338,6 +378,14 @@ export interface SelfSettledOptions {
  * network, and a payment made on one of them is verified and settled here instead of at Circle.
  * Works unchanged on both deployments: it touches only `req.headers`, `res.setHeader`,
  * `res.statusCode` and `res.end` — the plain http surface Express and ./workers/node-shim.ts share.
+ *
+ * An unpaid call no longer depends on Circle answering. Circle's middleware fetches Circle's list of
+ * supported networks and answers 500 when it cannot (503 when the list has no usable network), and
+ * our offers used to ride only on the 402 it builds, so they were lost with it. Since 2026-12-12 (an
+ * outside agent saw "Circle Gateway getSupported failed (403): error code: 1009": Circle refuses
+ * requests from data centres in some countries), such a failure, or no answer within `timeoutMs`,
+ * is answered here with a 402 carrying our own offers, which need nothing from Circle; with none
+ * left to offer, a 503 that says so. Every such answer is logged.
  */
 export function withSelfSettledNetworks(
   price: string,
@@ -359,11 +407,13 @@ export function withSelfSettledNetworks(
     if (typeof header !== "string" || header === "") {
       // Unpaid: let Circle build its 402, then add our options to the very header it sets — the
       // standard route's before Circle's, Kite's after.
+      const timeoutMs = opts.timeoutMs ?? CIRCLE_OFFERS_TIMEOUT_MS;
       const shown = await Promise.all(
         opts.networks.map(async (n) => {
           if (!opts.offered) return true;
           try {
-            return await opts.offered(n.network);
+            // A check that does not answer in time keeps the offer, as one that fails does.
+            return await withDeadline(opts.offered(n.network), timeoutMs, true);
           } catch {
             return true;
           }
@@ -371,15 +421,77 @@ export function withSelfSettledNetworks(
       );
       const first = ours.filter((_, i) => shown[i] && opts.networks[i]?.listFirst);
       const last = ours.filter((_, i) => shown[i] && !opts.networks[i]?.listFirst);
+      // The functions as they were before this wrapper's hooks: an outer wrapper's (the SIU price,
+      // ../siu-price-402.ts) still sees every header set through them.
       const setHeader = res.setHeader.bind(res);
+      const end = res.end.bind(res) as (...args: unknown[]) => unknown;
+      let challengeSet = false;
+      let answered = false;
+
+      const answerOurselves = (why: string): void => {
+        if (answered) return;
+        answered = true;
+        const accepts = [...first, ...last];
+        console.warn(
+          `[paywall] Circle's offers unavailable (${why}); answered with ${accepts.length} offer(s) of our own`,
+        );
+        if (accepts.length === 0) {
+          res.statusCode = 503;
+          setHeader("Content-Type", "application/json");
+          end(JSON.stringify({ error: NO_PAYMENT_OPTION }));
+          return;
+        }
+        res.statusCode = 402;
+        setHeader(
+          "PAYMENT-REQUIRED",
+          encode({
+            x402Version: 2,
+            resource: {
+              url: req.url ?? "/",
+              description: opts.description ?? "Paid resource",
+              mimeType: "application/json",
+            },
+            accepts,
+          }),
+        );
+        setHeader("Content-Type", "application/json");
+        end(JSON.stringify({}));
+      };
+
       res.setHeader = ((name: string, value: string | number | readonly string[]) => {
+        if (answered) return res; // Circle answering after we already did
         if (name.toLowerCase() === "payment-required") {
+          challengeSet = true;
           const required = decode(String(value)) as { accepts?: unknown[] };
           value = encode({ ...required, accepts: [...first, ...(required.accepts ?? []), ...last] });
         }
         return setHeader(name, value);
       }) as typeof res.setHeader;
-      return inner(req, res, next);
+      res.end = ((...args: unknown[]) => {
+        if (answered) return res;
+        // Circle's middleware: 500 when it could not fetch Circle's networks, 503 when none was usable.
+        if (!challengeSet && res.statusCode >= 500) {
+          answerOurselves(`Circle's middleware answered ${res.statusCode}: ${reasonOf(args[0])}`);
+          return res;
+        }
+        answered = true;
+        end(...args);
+        return res;
+      }) as typeof res.end;
+      const nextOnce: NextFunction = (...args: unknown[]) => {
+        answered = true;
+        return (next as (...a: unknown[]) => void)(...args);
+      };
+
+      const timer = setTimeout(
+        () => answerOurselves(`no answer from Circle within ${timeoutMs} ms`),
+        timeoutMs,
+      );
+      try {
+        return await inner(req, res, nextOnce);
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     let payload: PaymentPayload;
