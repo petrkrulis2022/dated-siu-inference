@@ -5,7 +5,9 @@ import {
   confirmWith,
   ConfirmTimeoutError,
   d1NonceStore,
+  GUARD_BUDGET_MS,
   guardedSettler,
+  NOT_IN_TIME,
   type ConfirmOnChain,
   type GetReceipt,
   type NonceStore,
@@ -123,6 +125,7 @@ describe("guardedSettler", () => {
       from: BUYER,
       to: requirements.payTo,
       minValue: 2000n,
+      timeoutMs: GUARD_BUDGET_MS,
     });
   });
 
@@ -270,6 +273,65 @@ describe("guardedSettler with a two-step settler (verify, then settle)", () => {
   });
 });
 
+// ---- the guard's own time limits (2026-12-14): it always answers inside the routes' 45 seconds ----
+
+describe("guardedSettler, time limits", () => {
+  const settledTx = { ok: true as const, payer: BUYER, transaction: "0xtx", network: "eip155:8453", settledBy: "facilitator" as const };
+
+  /** A clock the test moves by hand, starting at NOW. */
+  function clock() {
+    let t = NOW.getTime();
+    return { now: () => new Date(t), advance: (ms: number) => void (t += ms) };
+  }
+
+  it("a verify that has not answered by the cutoff is refused uncharged: no nonce, no settlement", async () => {
+    const settle = vi.fn(async () => settledTx);
+    const claim = vi.fn(async () => true);
+    const g = guardedSettler(
+      { verifyAndSettle: settle, verify: () => new Promise(() => undefined), settle },
+      { rpcUrls: ["https://rpc"], nonces: { claim }, confirm: async () => undefined, now: () => NOW, settleCutoffMs: 20 },
+    );
+    expect(await g.verifyAndSettle(payment(), requirements)).toEqual({ ok: false, reason: NOT_IN_TIME });
+    expect(claim).not.toHaveBeenCalled();
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it("no settlement starts after the cutoff, however it got late", async () => {
+    const c = clock();
+    const settle = vi.fn(async () => settledTx);
+    const onUnconfirmed = vi.fn();
+    const g = guardedSettler(
+      { verifyAndSettle: settle, verify: async () => ({ ok: true as const, payer: BUYER }), settle },
+      {
+        rpcUrls: ["https://rpc"],
+        // The nonce database answered slowly: 16 s gone before the settlement would start.
+        nonces: { claim: async () => (c.advance(16_000), true) },
+        confirm: async () => undefined,
+        now: c.now,
+        onUnconfirmed,
+      },
+    );
+    expect(await g.verifyAndSettle(payment(), requirements)).toEqual({ ok: false, reason: NOT_IN_TIME });
+    expect(settle).not.toHaveBeenCalled();
+    expect(onUnconfirmed).not.toHaveBeenCalled();
+  });
+
+  it("a slow settlement leaves the receipt wait only what remains of the budget", async () => {
+    const c = clock();
+    const confirm = vi.fn<ConfirmOnChain>(async () => ({ gasUsed: "1", effectiveGasPriceWei: "1" }));
+    const g = guardedSettler(
+      { verifyAndSettle: async () => (c.advance(12_000), settledTx) },
+      { rpcUrls: ["https://rpc"], nonces: { claim: async () => true }, confirm, now: c.now },
+    );
+    expect(await g.verifyAndSettle(payment(), requirements)).toMatchObject({ ok: true });
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: GUARD_BUDGET_MS - 12_000 }));
+  });
+
+  it("the defaults fit inside the routes' 45 seconds", () => {
+    expect(GUARD_BUDGET_MS).toBeLessThan(45_000);
+  });
+});
+
 // ---- reading a settlement back from the chain (2026-12-07: two RPCs, a longer wait) ----
 
 const USDC = BASE_MAINNET_USDC.asset;
@@ -336,6 +398,14 @@ describe("confirmWith", () => {
       sleep: async () => undefined,
     });
     await expect(confirm({ rpcUrls: ["https://main"], ...check })).rejects.toBeInstanceOf(ConfirmTimeoutError);
+  });
+
+  it("a shorter wait asked by the caller wins, and still looks once", async () => {
+    let calls = 0;
+    const getReceipt: GetReceipt = async () => (++calls, notFound());
+    const confirm = confirmWith(getReceipt, { timeoutMs: 30_000, pollMs: 1_000, clock: () => 0, sleep: async () => undefined });
+    await expect(confirm({ rpcUrls: ["https://main"], ...check, timeoutMs: 0 })).rejects.toBeInstanceOf(ConfirmTimeoutError);
+    expect(calls).toBe(1);
   });
 
   it("a transaction that did not pay ends the wait at once, unconfirmed", async () => {

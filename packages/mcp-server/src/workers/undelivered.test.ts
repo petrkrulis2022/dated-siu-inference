@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { recheckUndelivered, recordUndelivered, UNDELIVERED_SCHEMA } from "./undelivered.js";
+import {
+  latePaymentRecorder,
+  recheckUndelivered,
+  recordLatePayment,
+  recordUndelivered,
+  UNDELIVERED_SCHEMA,
+  type LatePayment,
+} from "./undelivered.js";
 import type { ReceiptState } from "../payment-guards.js";
 
 const NOW = new Date("2026-12-07T01:00:00Z");
@@ -131,5 +138,66 @@ describe("recheckUndelivered", () => {
       notPaid: [],
       stillPending: 0,
     });
+  });
+});
+
+// ---- a payment that cleared after the route had answered (2026-12-14, ./paywall-deadline.ts) ----
+
+const late: LatePayment = {
+  transaction: "0xLATE",
+  payer: "0xaa34bd941511cc82a19878e2efbe0bd7077e1db3",
+  network: "eip155:8453",
+  asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  payTo: "0xB514882859f43DbF3df664C899D707f649E0CF4A",
+  amount: "2000",
+};
+
+describe("recordLatePayment", () => {
+  it("writes it as paid_not_delivered at once: the paywall saw it settle, so the 15-minute re-check leaves it alone", async () => {
+    const { db, writes } = fakeDb();
+    await recordLatePayment(db, late, NOW);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.sql).toContain("'paid_not_delivered'");
+    expect(writes[0]?.sql).toContain("ON CONFLICT(tx) DO NOTHING");
+    expect(writes[0]?.args).toEqual([
+      "0xlate",
+      late.network,
+      late.asset,
+      late.payer,
+      late.payTo,
+      "2000",
+      expect.stringContaining("45-second limit"),
+      NOW.toISOString(),
+    ]);
+  });
+});
+
+describe("latePaymentRecorder", () => {
+  it("records it and tells the owner a refund is due, and how to mark it sent", async () => {
+    const { db, writes } = fakeDb();
+    const a = alerts();
+    await latePaymentRecorder(db, a.sink, () => NOW)(late);
+    expect(writes).toHaveLength(1);
+    expect(a.sent).toEqual([
+      {
+        key: "undelivered-paid-0xlate",
+        subject: "Touchstone: a buyer paid without a result",
+        text: expect.stringContaining("send 0.002 USDC to 0xaa34bd941511cc82a19878e2efbe0bd7077e1db3"),
+      },
+    ]);
+  });
+
+  it("a record that fails still reaches the owner, saying it was not recorded", async () => {
+    const a = alerts();
+    const broken = {
+      prepare: () => ({
+        bind: () => ({
+          run: async () => Promise.reject(new Error("database down")),
+          all: async <T>() => ({ results: [] as T[] }),
+        }),
+      }),
+    };
+    await latePaymentRecorder(broken, a.sink, () => NOW)(late);
+    expect(a.sent[0]?.text).toContain("could NOT be recorded");
   });
 });

@@ -492,13 +492,12 @@ describe("a tool the profile holds back", () => {
 });
 
 describe("a payment service that does not answer", () => {
-  it("gives up after 45 seconds (room for the 30-second receipt wait) with a 504 that says nothing was delivered", async () => {
-    vi.useFakeTimers();
+  function hungApp(paywall: ReturnType<typeof createToolPaywall>, latePaymentFor?: RestDeps<Record<string, never>>["latePaymentFor"]) {
     const recorded: string[] = [];
-    const hung = (() => undefined) as unknown as ReturnType<typeof createToolPaywall>;
+    const kept: Promise<unknown>[] = [];
     const app = createRestApp<Record<string, never>>({
       profileFor: async () => "testnet",
-      paywallFor: () => hung,
+      paywallFor: () => paywall,
       toolDepsFor: () => ({
         dataSource,
         settlementReader: new StubSettlementReader(),
@@ -507,17 +506,51 @@ describe("a payment service that does not answer", () => {
       record: (_env, _ctx, tool) => {
         recorded.push(tool);
       },
+      refundsFor: () => ({ byTransaction: async () => undefined, byPayer: async () => [] }),
+      ...(latePaymentFor ? { latePaymentFor } : {}),
     });
-    const pending = app.request("https://mcp.example/v1/quote?task_class=T1&model=A", {}, {}, {
-      waitUntil: () => undefined,
-      passThroughOnException: () => undefined,
-    } as never);
+    const request = (init: RequestInit = {}) =>
+      app.request("https://mcp.example/v1/quote?task_class=T1&model=A", init, {}, {
+        waitUntil: (p: Promise<unknown>) => void kept.push(p),
+        passThroughOnException: () => undefined,
+      } as never);
+    return { request, recorded, kept };
+  }
+
+  it("gives up after 45 seconds with a 504 that no longer claims nothing was charged, and says where a refund would show", async () => {
+    vi.useFakeTimers();
+    const hung = (() => undefined) as unknown as ReturnType<typeof createToolPaywall>;
+    const { request, recorded } = hungApp(hung);
+    const pending = request();
     await vi.advanceTimersByTimeAsync(45_000);
     const res = await pending;
     expect(res.status).toBe(504);
-    expect(await res.json()).toMatchObject({
-      error: expect.stringContaining("Nothing was delivered"),
-    });
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toContain("did not complete within 45 seconds");
+    expect(body.error).toContain("GET https://mcp.example/v1/refunds?payer=");
+    expect(body.error).not.toContain("Nothing was delivered");
+    expect(recorded).toEqual([]);
+  });
+
+  it("a payment that clears after the 504 is recorded as paid without its result, not served", async () => {
+    vi.useFakeTimers();
+    let clearLate!: () => void;
+    const slow = ((req: { payment?: PaymentInfo }, _res: unknown, next: () => void) => {
+      clearLate = () => {
+        req.payment = PAYMENT;
+        next();
+      };
+    }) as unknown as ReturnType<typeof createToolPaywall>;
+    const late: unknown[] = [];
+    const { request, recorded, kept } = hungApp(slow, () => async (l) => void late.push(l));
+    const pending = request({ headers: { "payment-signature": "good" } });
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect((await pending).status).toBe(504);
+
+    clearLate();
+    await Promise.all(kept);
+    expect(late).toEqual([expect.objectContaining({ transaction: "0xTx", payer: "0xPayer", network: "eip155:84532" })]);
+    // Not a served call: the settlement log keeps served calls only.
     expect(recorded).toEqual([]);
   });
 });

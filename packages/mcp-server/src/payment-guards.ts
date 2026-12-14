@@ -128,6 +128,8 @@ export type ConfirmOnChain = (
   check: SettlementCheck & {
     /** Every RPC to ask, in parallel; the first that has the receipt decides (2026-12-07). */
     rpcUrls: readonly string[];
+    /** The longest this wait may take, when that is shorter than the confirmer's own (2026-12-14). */
+    timeoutMs?: number;
   },
 ) => Promise<Confirmation | undefined>;
 
@@ -197,11 +199,42 @@ export class ConfirmTimeoutError extends Error {
 }
 
 /**
- * How long to wait for the settlement's receipt (2026-12-07: 15 s was too short once): inside the
- * routes' 45-second paywall limit (./workers/rest.ts, ./workers/index.ts), with room for the
- * facilitator's own verify and settle calls before it.
+ * How long to wait for the settlement's receipt (2026-12-07: 15 s was too short once). The guard
+ * shortens it when its verify and settle took long (GUARD_BUDGET_MS below).
  */
 export const CONFIRM_TIMEOUT_MS = 30_000;
+
+/**
+ * The guard's own time limits (2026-12-14), so it always answers inside the routes' 45-second
+ * paywall limit (./workers/paywall-deadline.ts). Until then a slow verify or settle could push the
+ * receipt wait past that limit: the route answered "nothing was delivered" while the settlement went
+ * on, and whether the buyer's money moved was never recorded.
+ *
+ * - SETTLE_CUTOFF_MS: nothing that moves money starts later than this after the guard began. A verify
+ *   that has not answered by then, or a settlement that would start after it, is refused uncharged.
+ * - GUARD_BUDGET_MS: the receipt wait ends this long after the guard began (CONFIRM_TIMEOUT_MS at
+ *   most), which leaves time inside the 45 seconds to record and report a settlement it could not
+ *   confirm. A settle call that itself outlasts the routes' limit is handled there.
+ */
+export const SETTLE_CUTOFF_MS = 15_000;
+export const GUARD_BUDGET_MS = 38_000;
+
+const TIMED_OUT = Symbol("timed out");
+
+/** The work's result, or TIMED_OUT when it has not answered within `ms`. The work itself is not stopped. */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<typeof TIMED_OUT>((resolve) => {
+        timer = setTimeout(() => resolve(TIMED_OUT), Math.max(0, ms));
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const CONFIRM_POLL_MS = 1_000;
 
 /** A ConfirmOnChain that polls every RPC once a second until the receipt is seen or the wait runs out. */
@@ -211,8 +244,9 @@ export function confirmWith(
 ): ConfirmOnChain {
   const clock = timing.clock ?? (() => Date.now());
   const sleep = timing.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  return async ({ rpcUrls, ...check }) => {
-    const deadline = clock() + timing.timeoutMs;
+  return async ({ rpcUrls, timeoutMs, ...check }) => {
+    // At least one look, however little time is left.
+    const deadline = clock() + Math.max(0, Math.min(timing.timeoutMs, timeoutMs ?? timing.timeoutMs));
     for (;;) {
       const r = await checkSettlementOnce(rpcUrls, check, getReceipt);
       if (r.state === "paid") return { gasUsed: r.gasUsed, effectiveGasPriceWei: r.effectiveGasPriceWei };
@@ -256,23 +290,36 @@ export interface GuardOptions {
    * settled) and where to look (./workers/refunds.ts). The buyer is connected now and at no other time.
    */
   undeliveredNotice?: (detail: UnconfirmedSettlement) => string;
+  /** No settlement starts later than this after the guard began (default SETTLE_CUTOFF_MS). */
+  settleCutoffMs?: number;
+  /** The receipt wait ends this long after the guard began (default GUARD_BUDGET_MS). */
+  budgetMs?: number;
 }
+
+/** The refusal when the payment could not be taken in time: said only before anything was settled. */
+export const NOT_IN_TIME = "the payment could not be completed in time; nothing was charged";
 
 /** Wraps any settler with checks 1–3. */
 export function guardedSettler(inner: SelfSettler, opts: GuardOptions): SelfSettler {
   const confirm = opts.confirm ?? confirmOverRpc;
   const now = opts.now ?? (() => new Date());
+  const settleCutoffMs = opts.settleCutoffMs ?? SETTLE_CUTOFF_MS;
+  const budgetMs = opts.budgetMs ?? GUARD_BUDGET_MS;
   return {
     async verifyAndSettle(payload, requirements): Promise<SettleOutcome> {
+      const started = now().getTime();
+      const elapsed = () => now().getTime() - started;
       const refused = checkAuthorizationTerms(payload, requirements, now());
       if (refused) return { ok: false, reason: refused };
       const a = authorizationOf(payload) as Authorization;
 
       // Two-step settlers: the free /verify first, so only a validly signed payment claims a nonce.
+      // It moves nothing, so one that has not answered by the cutoff is simply left behind.
       const twoStep = inner.verify && inner.settle ? { verify: inner.verify, settle: inner.settle } : undefined;
       let verifiedPayer: string | undefined;
       if (twoStep) {
-        const verified = await twoStep.verify(payload, requirements);
+        const verified = await within(twoStep.verify(payload, requirements), settleCutoffMs - elapsed());
+        if (verified === TIMED_OUT) return { ok: false, reason: NOT_IN_TIME };
         if (!verified.ok) return verified;
         verifiedPayer = verified.payer;
       }
@@ -289,6 +336,10 @@ export function guardedSettler(inner: SelfSettler, opts: GuardOptions): SelfSett
         return { ok: false, reason: "payment could not be checked just now; nothing was charged" };
       }
       if (!fresh) return { ok: false, reason: "this authorization was already used" };
+
+      // Too late to settle and still confirm and answer within the routes' limit: refused uncharged.
+      // The nonce stays taken; the buyer's next payment is signed afresh.
+      if (elapsed() > settleCutoffMs) return { ok: false, reason: NOT_IN_TIME };
 
       const settled = twoStep
         ? await twoStep.settle(payload, requirements)
@@ -307,6 +358,7 @@ export function guardedSettler(inner: SelfSettler, opts: GuardOptions): SelfSett
           from: a.from,
           to: requirements.payTo,
           minValue: BigInt(requirements.amount),
+          timeoutMs: budgetMs - elapsed(),
         });
       } catch (err) {
         reason = `the settlement was not confirmed in time (${err instanceof Error ? err.name : "error"})`;

@@ -15,6 +15,8 @@ import { paymentFrom, type PaymentInfo } from "./record-call.js";
 import { siuPricedFrom } from "../siu-price-402.js";
 import { ASK_INVALID, ASK_TOOL, askHelp, flattenHeaders, parseAskInput, type AskFn } from "../tools/ask.js";
 import { isAddress, isTransactionHash, NOT_LISTED, REFUNDS_PATH, type RefundLookup } from "./refunds.js";
+import { awaitPaywall, payerFrom, paywallTimeoutNotice } from "./paywall-deadline.js";
+import type { LatePayment } from "./undelivered.js";
 
 type Paywall = ReturnType<typeof createToolPaywall>;
 
@@ -47,6 +49,11 @@ export interface RestDeps<E> {
   askFor?(env: E, origin: string): AskFn | undefined;
   /** The free refund lookup, GET /v1/refunds (./refunds.ts); undefined when not configured. */
   refundsFor?(env: E): RefundLookup | undefined;
+  /**
+   * Records a payment the paywall cleared after the route had already answered, and tells the owner
+   * (./paywall-deadline.ts, ./undelivered.ts); undefined when not configured.
+   */
+  latePaymentFor?(env: E): ((late: LatePayment) => Promise<void>) | undefined;
 }
 
 interface ExecutionContextLike {
@@ -55,8 +62,6 @@ interface ExecutionContextLike {
 
 /** x402 v2: the signed payment rides in this header (Circle's middleware and ../self-settled.ts read the same one). */
 const PAYMENT_HEADER = "payment-signature";
-/** Room for the facilitator's verify and settle plus the receipt wait (../payment-guards.ts CONFIRM_TIMEOUT_MS, 30 s). */
-const PAYWALL_TIMEOUT_MS = 45_000;
 
 export const INVALID_ARGUMENTS: Record<ToolName, string> = {
   get_index: "get_index takes optional string parameters date and version.",
@@ -127,20 +132,6 @@ function queryArgs(tool: ToolName, query: Record<string, string>): Record<string
   }
 }
 
-async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("paywall timed out")), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
  * One tool over HTTP. The same tool glue (../tools/run.ts) and the same paywall as the MCP route, so
  * the prices, the networks, Kite's lane and the settlement log are all unchanged; only the door is
@@ -205,11 +196,10 @@ async function serve<E extends object>(
     params: { name: tool, arguments: args ?? {} },
   });
   d.paywallFor(profile, c.env)(shim.req, shim.res, shim.next);
-  try {
-    await withTimeout(shim.settled, PAYWALL_TIMEOUT_MS);
-  } catch {
+  // At most 45 seconds; a payment that clears later is recorded and refunded (./paywall-deadline.ts).
+  if (!(await awaitPaywall(shim, c.executionCtx, d.latePaymentFor?.(c.env)))) {
     return c.json(
-      { error: "The payment service did not answer in time. Nothing was delivered." },
+      { error: paywallTimeoutNotice(origin, payerFrom(shim.req), Boolean(d.refundsFor?.(c.env))), ...help },
       504,
     );
   }

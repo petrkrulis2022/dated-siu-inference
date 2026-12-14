@@ -22,7 +22,8 @@ import { DAILY_RECONCILE_CRON, reconcileGatewayBatches } from "./reconcile.js";
 import { siuPricedFrom } from "../siu-price-402.js";
 import { createRestApp } from "./rest.js";
 import { askViaChat, markAskFollowedByPaidCall } from "./ask.js";
-import { recheckUndelivered, UNDELIVERED_RECHECK_CRON } from "./undelivered.js";
+import { latePaymentRecorder, recheckUndelivered, UNDELIVERED_RECHECK_CRON } from "./undelivered.js";
+import { awaitPaywall, payerFrom, paywallTimeoutNotice } from "./paywall-deadline.js";
 import { d1RefundLookup } from "./refunds.js";
 import { emailAlerts } from "./route-guard.js";
 import type { WorkerEnv } from "./worker-env.js";
@@ -35,6 +36,13 @@ import { sendWeeklyReport, type ReportEnv } from "./weekly-report.js";
 export { TouchstoneMcpAgent };
 
 const app = new Hono<{ Bindings: WorkerEnv }>();
+
+/** The owner's alert email (./route-guard.ts), at most one per subject key a day. */
+const alertsFor = (env: WorkerEnv) =>
+  emailAlerts({ REPORT_EMAIL: env.REPORT_EMAIL as never, REPORT_TO: env.REPORT_TO, kv: env.PRINTS_CACHE });
+
+/** Records a payment that cleared after the route had answered, and emails the owner (./undelivered.ts). */
+const latePaymentFor = (env: WorkerEnv) => latePaymentRecorder(env.SETTLEMENTS as never, alertsFor(env));
 
 // Enables the free get_index tool to be called live from a browser (both public sites' own
 // "Try it here" pages) — before this, every response here carried no CORS headers at all, so a
@@ -189,13 +197,17 @@ app.post("/mcp", async (c) => {
   // Gateway verify/settle call has done anything. `settled` is what actually waits for it.
   const tPaywall0 = Date.now();
   paywall(req, res, next);
-  await Promise.race([
-    settled,
-    new Promise<never>((_, reject) =>
-      // Room for the facilitator's verify and settle plus the 30-second receipt wait (../payment-guards.ts).
-      setTimeout(() => reject(new Error("paywall timed out")), 45_000),
-    ),
-  ]);
+  // At most 45 seconds (./paywall-deadline.ts). Until 2026-12-14 the limit threw here and the client
+  // got a bare 500 while a settlement could still go through unrecorded; now it gets the reason as a
+  // tool error, and a payment that clears later is recorded and refunded.
+  if (!(await awaitPaywall({ req, settled, nextCalled }, c.executionCtx, latePaymentFor(c.env)))) {
+    const id = (body as { id?: unknown } | undefined)?.id ?? null;
+    const text = paywallTimeoutNotice(new URL(c.req.url).origin, payerFrom(req), Boolean(c.env.SETTLEMENTS));
+    return Response.json(
+      { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: true } },
+      { headers: { "x-touchstone-network-profile": profile } },
+    );
+  }
   console.log(
     `[latency] paywall dispatch (Circle Gateway round-trip): ${Date.now() - tPaywall0}ms — ${nextCalled() ? "cleared/free" : "402 challenge"}`,
   );
@@ -294,6 +306,8 @@ app.route(
     askFor: (env, origin) => askViaChat(env.CHAT, origin, "rest"),
     // GET /v1/refunds, the free refund lookup over the settlements database (./refunds.ts).
     refundsFor: (env) => (env.SETTLEMENTS ? d1RefundLookup(env.SETTLEMENTS as never) : undefined),
+    // A payment that clears after the route's 45-second limit answered: recorded, owner emailed.
+    latePaymentFor,
   }),
 );
 
@@ -310,13 +324,8 @@ export default {
     // Every 15 minutes: payments that settled but were not served, looked at again (./undelivered.ts).
     if (controller.cron === UNDELIVERED_RECHECK_CRON) {
       if (!env.SETTLEMENTS) return;
-      const alerts = emailAlerts({
-        REPORT_EMAIL: env.REPORT_EMAIL as never,
-        REPORT_TO: env.REPORT_TO,
-        kv: env.PRINTS_CACHE,
-      });
       ctx.waitUntil(
-        recheckUndelivered(env.SETTLEMENTS as never, (network) => settlementRpcUrlsFor(network, env), alerts).then(
+        recheckUndelivered(env.SETTLEMENTS as never, (network) => settlementRpcUrlsFor(network, env), alertsFor(env)).then(
           () => undefined,
         ),
       );
