@@ -1,0 +1,39 @@
+{
+  "id": "380491c8-a99e-9330-9d2f-d92a164afd4d",
+  "object": "chat.completion",
+  "created": 1797295636,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "986958\n10051C\n4CDA31\n72FBD4",
+        "reasoning_content": "I will scan the archive log for access codes and list each one in order.\n\nI found four access codes: 986958, 10051C, 4CDA31, and 72FBD4.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22670,
+    "completion_tokens": 16,
+    "total_tokens": 23074,
+    "prompt_tokens_details": {
+      "text_tokens": 22670,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 388,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 460360000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}
