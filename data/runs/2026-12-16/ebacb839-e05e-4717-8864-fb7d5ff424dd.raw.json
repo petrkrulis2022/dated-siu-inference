@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-EvXLelzDmy7TPEuXnq4ktHUOo2pKQ",
+  "object": "chat.completion",
+  "created": 1797381594,
+  "model": "gpt-5.1-2025-11-13",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"tracking_id\": \"SH-F50669\",\n  \"origin_city\": \"Tallinn\",\n  \"destination_city\": \"Osaka\",\n  \"weight_kg\": 175,\n  \"status\": \"pending\",\n  \"priority\": \"standard\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 887,
+    "completion_tokens": 63,
+    "total_tokens": 950,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}

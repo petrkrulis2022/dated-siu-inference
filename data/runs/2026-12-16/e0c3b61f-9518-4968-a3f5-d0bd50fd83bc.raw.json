@@ -1,0 +1,38 @@
+{
+  "id": "5dd8ba29-3ac2-9ad8-9554-4b1098f8e8e3",
+  "object": "chat.completion",
+  "created": 1797381604,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "684059\n2F6265\nB489C9\n043963",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 21570,
+    "completion_tokens": 15,
+    "total_tokens": 21958,
+    "prompt_tokens_details": {
+      "text_tokens": 21570,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 373,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 437400000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}
