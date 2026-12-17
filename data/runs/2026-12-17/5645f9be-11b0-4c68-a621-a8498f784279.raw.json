@@ -1,0 +1,39 @@
+{
+  "id": "ee2f3149-eb0d-989b-8f74-743ba44d474f",
+  "object": "chat.completion",
+  "created": 1797467807,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"tracking_id\":\"SH-0A7F9B\",\"origin_city\":\"Gdansk\",\"destination_city\":\"Cebu\",\"weight_kg\":407,\"status\":\"delayed\",\"priority\":\"standard\"}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2143,
+    "completion_tokens": 48,
+    "total_tokens": 2366,
+    "prompt_tokens_details": {
+      "text_tokens": 2143,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 175,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 38960000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}

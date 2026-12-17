@@ -1,0 +1,21 @@
+{
+  "run_id": "0fc1e8b1-6dc1-4187-be4c-0eff44b4827d",
+  "model_id": "gpt-5.4-mini",
+  "task_class": "T1",
+  "instance_id": "T1-04",
+  "seed": 3073706711,
+  "attempt": 1,
+  "usage": {
+    "input": 905,
+    "output": 41,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 600,
+  "gate_passed": true,
+  "raw_response_ref": "0fc1e8b1-6dc1-4187-be4c-0eff44b4827d.raw.json",
+  "deviations": [
+    "retry 1: OpenAI request failed: 503"
+  ],
+  "service_tier": "default"
+}
