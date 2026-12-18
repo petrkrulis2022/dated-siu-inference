@@ -1,0 +1,39 @@
+{
+  "id": "bd7777b9-0868-9136-b204-63f4d0e451e7",
+  "object": "chat.completion",
+  "created": 1797554183,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"tracking_id\":\"SH-10B53D\",\"origin_city\":\"Perth\",\"destination_city\":\"Denver\",\"weight_kg\":291,\"status\":\"pending\",\"priority\":\"express\"}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nThe report contains shipment SH-10B53D from Perth to Denver. It weighs 291 kilograms with express priority and is currently pending.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2070,
+    "completion_tokens": 45,
+    "total_tokens": 2415,
+    "prompt_tokens_details": {
+      "text_tokens": 2070,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 300,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 44820000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}
