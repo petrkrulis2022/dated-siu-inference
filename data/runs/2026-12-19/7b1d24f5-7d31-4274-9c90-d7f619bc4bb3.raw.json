@@ -1,0 +1,39 @@
+{
+  "id": "c55765a5-6d1f-9972-baa2-16c68653c07e",
+  "object": "chat.completion",
+  "created": 1797640596,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"tracking_id\":\"SH-6BC466\",\"origin_city\":\"Denver\",\"destination_city\":\"Marseille\",\"weight_kg\":95,\"status\":\"in_transit\",\"priority\":\"standard\"}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nThe report contains a shipment record for SH-6BC466. It originated in Denver and is destined for Marseille. The consignment weighs 95 kilograms with standard priority. The current status is in_transit.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2187,
+    "completion_tokens": 46,
+    "total_tokens": 2496,
+    "prompt_tokens_details": {
+      "text_tokens": 2187,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 263,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 45000000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}

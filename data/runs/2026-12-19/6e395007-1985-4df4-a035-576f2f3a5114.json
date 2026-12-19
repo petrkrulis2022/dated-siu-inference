@@ -1,0 +1,19 @@
+{
+  "run_id": "6e395007-1985-4df4-a035-576f2f3a5114",
+  "model_id": "gpt-5.1",
+  "task_class": "T2",
+  "instance_id": "T2-03",
+  "seed": 310856622,
+  "attempt": 1,
+  "usage": {
+    "input": 21290,
+    "output": 26,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 3791,
+  "gate_passed": true,
+  "raw_response_ref": "6e395007-1985-4df4-a035-576f2f3a5114.raw.json",
+  "deviations": [],
+  "service_tier": "default"
+}
