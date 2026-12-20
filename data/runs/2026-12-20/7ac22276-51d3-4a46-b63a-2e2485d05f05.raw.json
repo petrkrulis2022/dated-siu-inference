@@ -1,0 +1,39 @@
+{
+  "id": "e574f856-de44-9938-8141-e3657bfe1138",
+  "object": "chat.completion",
+  "created": 1797727031,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "722063\nF7E354\n9F68C7\nA3D56B",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nI found four access codes: 722063 for the western annex, F7E354 and 9F68C7 for the southern annex, and A3D56B for the northern annex. I am now double-checking the document to ensure no additional codes were missed.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22445,
+    "completion_tokens": 19,
+    "total_tokens": 22919,
+    "prompt_tokens_details": {
+      "text_tokens": 22445,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 455,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 460060000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}

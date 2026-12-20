@@ -1,0 +1,39 @@
+{
+  "id": "0e585b9e-d294-9a9b-b15f-4c17da3fbe66",
+  "object": "chat.completion",
+  "created": 1797727035,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "```javascript\nexport function dedupeStable(nums) {\n  const seen = new Set();\n  const result = [];\n  for (const n of nums) {\n    if (!seen.has(n)) {\n      seen.add(n);\n      result.push(n);\n    }\n  }\n  return result;\n}\n```",
+        "reasoning_content": "I need to implement a JavaScript function `dedupeStable` that removes duplicate numbers from an array while preserving the first occurrence of each value and maintaining the original relative order.\n\nI'll use a Set to track seen values and build the result array in order.\n\nI'll provide the function definition inside a single code block.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1349,
+    "completion_tokens": 66,
+    "total_tokens": 1757,
+    "prompt_tokens_details": {
+      "text_tokens": 1349,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 342,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 34180000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}

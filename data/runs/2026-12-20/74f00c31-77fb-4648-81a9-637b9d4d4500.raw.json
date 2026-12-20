@@ -1,0 +1,39 @@
+{
+  "id": "2251d3fb-c074-9f89-977f-dc5ccefe9666",
+  "object": "chat.completion",
+  "created": 1797727026,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"tracking_id\": \"SH-FFB5AF\",\n  \"origin_city\": \"Marseille\",\n  \"destination_city\": \"Auckland\",\n  \"weight_kg\": 184,\n  \"status\": \"in_transit\",\n  \"priority\": \"express\"\n}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nThe report contains a shipment record for SH-FFB5AF from Marseille to Auckland weighing 184 kilograms with express priority and in_transit status.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2150,
+    "completion_tokens": 65,
+    "total_tokens": 2478,
+    "prompt_tokens_details": {
+      "text_tokens": 2150,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 263,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 45400000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}
