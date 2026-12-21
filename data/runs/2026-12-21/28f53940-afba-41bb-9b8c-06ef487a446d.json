@@ -1,0 +1,19 @@
+{
+  "run_id": "28f53940-afba-41bb-9b8c-06ef487a446d",
+  "model_id": "gpt-5.1",
+  "task_class": "T2",
+  "instance_id": "T2-04",
+  "seed": 1578965756,
+  "attempt": 1,
+  "usage": {
+    "input": 21373,
+    "output": 28,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 2498,
+  "gate_passed": true,
+  "raw_response_ref": "28f53940-afba-41bb-9b8c-06ef487a446d.raw.json",
+  "deviations": [],
+  "service_tier": "default"
+}
