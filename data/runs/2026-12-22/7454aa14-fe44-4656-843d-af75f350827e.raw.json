@@ -1,0 +1,39 @@
+{
+  "id": "ab0b244c-15d9-9335-b054-6700156b31b7",
+  "object": "chat.completion",
+  "created": 1797899794,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"tracking_id\": \"SH-B405D2\",\n  \"origin_city\": \"Auckland\",\n  \"destination_city\": \"Recife\",\n  \"weight_kg\": 231,\n  \"status\": \"pending\",\n  \"priority\": \"standard\"\n}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nThe report contains a shipment record for SH-B405D2 from Auckland to Recife. It weighs 231 kilograms and has standard priority. The status is pending.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2155,
+    "completion_tokens": 63,
+    "total_tokens": 2495,
+    "prompt_tokens_details": {
+      "text_tokens": 2155,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 277,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 46220000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}
