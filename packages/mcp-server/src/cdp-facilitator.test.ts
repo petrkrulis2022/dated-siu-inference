@@ -4,8 +4,10 @@ import {
   LOCATION_BLOCKED_REASON,
   cdpJwt,
   cdpSupported,
+  REPLY_EXCERPT_CHARS,
   createCdpSettler,
   isLocationBlock,
+  replyExcerpt,
 } from "./cdp-facilitator.js";
 import { BASE_MAINNET_USDC, exactRequirementsFor, type PaymentPayload } from "./self-settled.js";
 
@@ -157,14 +159,55 @@ describe("cdpSupported", () => {
     expect(part(jwt, 1).uris).toEqual(["GET api.cdp.coinbase.com/platform/v2/x402/supported"]);
   });
 
-  it("says plainly when the credentials are refused", async () => {
+  it("says plainly when the credentials are refused, with the start of the reply and its ray", async () => {
     const { secret } = await cdpStyleKey();
-    const fetch = vi.fn(async () => new Response("{}", { status: 401 }));
+    const fetch = vi.fn(
+      async () =>
+        new Response('{"errorType":"unauthorized","errorMessage":"Unauthorized."}', {
+          status: 401,
+          headers: { "cf-ray": "a6e55eea8aefc747-IAD" },
+        }),
+    );
     expect(await cdpSupported({ apiKeyId: "id", apiKeySecret: secret }, { fetch })).toEqual({
       ok: false,
       status: 401,
       reason: "Coinbase refused our credentials (401)",
+      excerpt: '{"errorType":"unauthorized","errorMessage":"Unauthorized."}',
+      ray: "a6e55eea8aefc747-IAD",
     });
+  });
+
+  it("an empty refusal carries neither", async () => {
+    const { secret } = await cdpStyleKey();
+    const fetch = vi.fn(async () => new Response("", { status: 403 }));
+    expect(await cdpSupported({ apiKeyId: "id", apiKeySecret: secret }, { fetch })).toEqual({
+      ok: false,
+      status: 403,
+      reason: "Coinbase refused our credentials (403)",
+    });
+  });
+});
+
+describe("replyExcerpt", () => {
+  it("reduces a Cloudflare block page to its words, without markup, scripts or styles", () => {
+    const page =
+      '<!DOCTYPE html><html><head><title>Access denied | api.cdp.coinbase.com used Cloudflare to restrict access</title>' +
+      "<style>body{color:red}</style><script>window.x=1</script></head>" +
+      "<body><h1>Error 1020</h1>\n\n  <p>Ray ID: abc</p></body></html>";
+    expect(replyExcerpt(page)).toBe(
+      "Access denied | api.cdp.coinbase.com used Cloudflare to restrict access Error 1020 Ray ID: abc",
+    );
+  });
+
+  it("blanks anything shaped like a JWT, since the text is emailed", () => {
+    expect(replyExcerpt('{"token":"eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJpZCJ9.c2ln"}')).toBe('{"token":"[token]"}');
+  });
+
+  it("cuts a long reply and says so; an empty one is nothing", () => {
+    const cut = replyExcerpt("x".repeat(500)) as string;
+    expect(cut).toBe(`${"x".repeat(REPLY_EXCERPT_CHARS)}…`);
+    expect(replyExcerpt("  \n ")).toBeUndefined();
+    expect(replyExcerpt("<html></html>")).toBeUndefined();
   });
 });
 

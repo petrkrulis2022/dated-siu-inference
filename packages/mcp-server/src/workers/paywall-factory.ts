@@ -7,7 +7,7 @@ import { recordUndelivered } from "./undelivered.js";
 import { refundNotice } from "./refunds.js";
 import { MCP_PUBLIC_ORIGIN } from "./ask.js";
 import { privateKeyToAccount } from "viem/accounts";
-import { createRouteGuard, emailAlerts, type StandardSettler } from "./route-guard.js";
+import { createRouteGuard, emailAlerts, kvRefusalLog, type StandardSettler } from "./route-guard.js";
 import { commodityPrintOfRecord } from "../siu-price-402.js";
 import { USDC_DECIMALS } from "@touchstone/sdk";
 import { githubDataSource } from "./data-source.js";
@@ -202,6 +202,8 @@ function buildPaywall(
                     apiKeyId: env.CDP_API_KEY_ID as string,
                     apiKeySecret: env.CDP_API_KEY_SECRET as string,
                   }),
+                // One run of refusals for every isolate, so a single 403 is not an email.
+                ...(env.PRINTS_CACHE ? { refusals: kvRefusalLog(env.PRINTS_CACHE) } : {}),
               }
             : {}),
           priceUsd: n.minimumPriceUsd,

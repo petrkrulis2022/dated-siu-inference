@@ -131,8 +131,15 @@ export interface RouteGuardDeps {
    */
   credentials?: () => Promise<
     | { ok: true; exactOn: string[] }
-    | { ok: false; reason: string; status?: number; locationBlocked?: boolean }
+    | { ok: false; reason: string; status?: number; locationBlocked?: boolean; excerpt?: string; ray?: string }
   >;
+  /**
+   * Where a run of credential refusals is remembered, shared by every isolate (kvRefusalLog) so that
+   * one passing refusal is not an email and a lasting one is. Defaults to this guard's memory.
+   */
+  refusals?: RefusalLog;
+  /** How long after a run's first refusal a later one confirms it (REFUSAL_CONFIRM_MS). */
+  refusalConfirmMs?: number;
   /** The route's lowest price in dollars: the network's minimum (every paid tool costs at least that). */
   priceUsd: string;
   db?: D1Like;
@@ -151,6 +158,81 @@ export interface RouteGuardDeps {
 /** The gas key balance below which the owner is emailed, in dollars. */
 export const LOW_GAS_BALANCE_USD = "0.50";
 
+/**
+ * A credential refusal is emailed only when another one comes at least this long after the first of
+ * its run: just under the guard's own 10-minute re-check, so an isolate's next check confirms it.
+ * A single 403 (seen 2026-12-23 05:05 UTC, gone by the next checks, the key fine) is only logged.
+ */
+export const REFUSAL_CONFIRM_MS = 9 * 60_000;
+
+/** A run of refusals older than this is stale: the next refusal starts a new run. */
+export const REFUSAL_RUN_STALE_MS = 2 * 60 * 60_000;
+
+/** When the current run of credential refusals began. Never throws. */
+export interface RefusalLog {
+  /** The run's first refusal (epoch ms), or undefined when none is recorded. */
+  since(): Promise<number | undefined>;
+  /** Records `at` as a new run's first refusal. */
+  start(at: number): Promise<void>;
+  /** Ends the run: Coinbase accepted our credentials. */
+  clear(): Promise<void>;
+}
+
+/** One guard's own memory: the default, and enough for a single isolate. */
+export function memoryRefusalLog(): RefusalLog {
+  let first: number | undefined;
+  return {
+    since: async () => first,
+    start: async (at) => {
+      first = at;
+    },
+    clear: async () => {
+      first = undefined;
+    },
+  };
+}
+
+interface KvWithDelete {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+/** The KV key every isolate's guard reads and writes for the run of refusals. */
+export const REFUSAL_KV_KEY = "standard-route:cdp-refused-since";
+
+/**
+ * The run shared by every isolate in KV (writes reach other locations within about a minute, well
+ * inside the 9-minute confirmation). An accepted check costs one read; it deletes only a recorded run.
+ */
+export function kvRefusalLog(kv: KvWithDelete): RefusalLog {
+  return {
+    async since() {
+      try {
+        const v = await kv.get(REFUSAL_KV_KEY);
+        const at = v === null ? NaN : Number(v);
+        return Number.isFinite(at) ? at : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    async start(at) {
+      try {
+        await kv.put(REFUSAL_KV_KEY, String(at), { expirationTtl: REFUSAL_RUN_STALE_MS / 1000 });
+      } catch {
+        // unrecorded: the next refusal starts the run again, so the email comes one check later
+      }
+    },
+    async clear() {
+      try {
+        if ((await kv.get(REFUSAL_KV_KEY)) !== null) await kv.delete(REFUSAL_KV_KEY);
+      } catch {
+        // the run then ends by its expiry
+      }
+    },
+  };
+}
+
 const rpcGasPrice = async (rpcUrl: string) => createPublicClient({ transport: http(rpcUrl) }).getGasPrice();
 const rpcBalance = async (rpcUrl: string, address: Address) =>
   createPublicClient({ transport: http(rpcUrl) }).getBalance({ address });
@@ -166,6 +248,8 @@ export function createRouteGuard(deps: RouteGuardDeps): { offered: () => Promise
   const ethUsd = deps.ethUsd ?? (() => fetchEthUsd());
   const gasPrice = deps.gasPriceWei ?? rpcGasPrice;
   const balance = deps.balanceWei ?? rpcBalance;
+  const refusals = deps.refusals ?? memoryRefusalLog();
+  const confirmMs = deps.refusalConfirmMs ?? REFUSAL_CONFIRM_MS;
   let cached: { at: number; value: boolean } | undefined;
 
   async function decide(): Promise<boolean> {
@@ -183,15 +267,38 @@ export function createRouteGuard(deps: RouteGuardDeps): { offered: () => Promise
         console.warn(`[standard-route] ${check.reason}; route not offered from this data centre`);
         return false;
       }
+      // Refused credentials: the route is out of this isolate's 402s until its next check either way,
+      // but only a refusal that lasts is emailed (REFUSAL_CONFIRM_MS); a single one is logged.
       if (check && !check.ok && (check.status === 401 || check.status === 403)) {
+        const at = now().getTime();
+        const evidence = [
+          check.excerpt ? `Coinbase's reply began: "${check.excerpt}"` : undefined,
+          check.ray ? `cf-ray ${check.ray}` : undefined,
+        ].filter((s) => s !== undefined);
+        console.warn(
+          `[standard-route] ${[check.reason, ...evidence].join("; ")}; route not offered until the next check`,
+        );
+        const since = await refusals.since();
+        if (since === undefined || at - since > REFUSAL_RUN_STALE_MS) {
+          await refusals.start(at);
+          return false;
+        }
+        if (at - since < confirmMs) return false;
+        const minutes = Math.round((at - since) / 60_000);
         await deps.alerts.alert(
           "cdp-credentials",
-          "Touchstone: Coinbase refused the facilitator credentials",
-          `${check.reason}. The standard x402 route is out of the 402 until CDP_API_KEY_ID and CDP_API_KEY_SECRET on touchstone-mcp are set again. Circle's Gateway route is unaffected.`,
+          "Touchstone: Coinbase is still refusing the facilitator credentials",
+          [
+            `${check.reason}, on checks ${minutes} minutes apart (first ${new Date(since).toISOString()}, latest ${new Date(at).toISOString()}).` +
+              (evidence.length > 0 ? `\n${evidence.join("; ")}.` : ""),
+            "The standard x402 route is out of the 402 while this lasts. The server re-checks every 10 minutes and offers it again by itself as soon as Coinbase accepts; when it is back, a 402 lists \"USD Coin\" among its offers.",
+            "If it stays out, check the key in the Coinbase Developer Platform portal and set CDP_API_KEY_ID and CDP_API_KEY_SECRET on touchstone-mcp again. Circle's Gateway route is unaffected.",
+          ].join("\n\n"),
         );
         return false;
       }
       if (check?.ok) {
+        await refusals.clear();
         if (deps.network && !check.exactOn.includes(deps.network)) {
           await deps.alerts.alert(
             "cdp-network",

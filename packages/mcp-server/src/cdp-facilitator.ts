@@ -37,6 +37,26 @@ export function isLocationBlock(status: number, body: string): boolean {
   return status === 403 && /error code:\s*1009/i.test(body);
 }
 
+/** How much of a refusal's reply is kept for the logs and the owner's email. */
+export const REPLY_EXCERPT_CHARS = 200;
+
+/**
+ * The start of a refusal's reply as plain text, so the owner can tell a refused key (Coinbase's own
+ * JSON error) from a block in front of Coinbase (a Cloudflare page): markup, scripts and styles are
+ * dropped, whitespace collapsed, anything shaped like a JWT blanked (a reply has no reason to carry
+ * one, but this text is emailed), and the rest cut to REPLY_EXCERPT_CHARS. Undefined when empty.
+ */
+export function replyExcerpt(body: string): string | undefined {
+  const text = body
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, "[token]")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (text === "") return undefined;
+  return text.length > REPLY_EXCERPT_CHARS ? `${text.slice(0, REPLY_EXCERPT_CHARS)}…` : text;
+}
+
 /** What a buyer is told when Coinbase refuses this data centre's location. */
 export const LOCATION_BLOCKED_REASON =
   "the payment service refuses requests from the location this call was served from (Cloudflare 1009); nothing was charged";
@@ -229,8 +249,12 @@ export function createCdpSettler(creds: CdpCredentials, options: CdpSettlerOptio
 
 export type SupportedCheck =
   | { ok: true; exactOn: string[] }
-  /** `locationBlocked`: refused for where this server runs (isLocationBlock), not for our credentials. */
-  | { ok: false; reason: string; status?: number; locationBlocked?: boolean };
+  /**
+   * `locationBlocked`: refused for where this server runs (isLocationBlock), not for our credentials.
+   * `excerpt`: the start of the reply (replyExcerpt); `ray`: its cf-ray header, which Coinbase's
+   * support can look up.
+   */
+  | { ok: false; reason: string; status?: number; locationBlocked?: boolean; excerpt?: string; ray?: string };
 
 /**
  * One authenticated, read-only call: GET /supported. Free, moves nothing, and answers two questions
@@ -259,6 +283,8 @@ export async function cdpSupported(
         reason: "Coinbase refuses requests from this data centre's location (Cloudflare 1009)",
       };
     }
+    const excerpt = replyExcerpt(text);
+    const ray = response.headers.get("cf-ray") ?? undefined;
     return {
       ok: false,
       status: response.status,
@@ -266,6 +292,8 @@ export async function cdpSupported(
         response.status === 401 || response.status === 403
           ? `Coinbase refused our credentials (${response.status})`
           : `Coinbase's /supported answered ${response.status}`,
+      ...(excerpt ? { excerpt } : {}),
+      ...(ray ? { ray } : {}),
     };
   }
   const body = (await response.json().catch(() => ({}))) as { kinds?: { scheme?: unknown; network?: unknown }[] };
