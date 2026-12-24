@@ -1,0 +1,39 @@
+{
+  "id": "cc55a93d-8dff-9fbf-bade-5dde2163e045",
+  "object": "chat.completion",
+  "created": 1798072614,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "767136\n7D2F45\nF9571F\n6AB7CF",
+        "reasoning_content": "I will scan the archive log for access codes and list each one in the order it appears.\n\nI found four access codes so far: 767136 for the central annex, 7D2F45 for the northern annex, F9571F for the coastal annex, and 6AB7CF for the southern annex. I am checking for any additional codes.\n\nNo additional access codes were found.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22222,
+    "completion_tokens": 18,
+    "total_tokens": 22592,
+    "prompt_tokens_details": {
+      "text_tokens": 22222,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 352,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 449360000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}

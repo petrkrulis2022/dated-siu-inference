@@ -1,0 +1,20 @@
+{
+  "run_id": "1c4e4cab-3ddb-421b-8112-ea67d31f3029",
+  "model_id": "llama-3.3-70b-deepinfra",
+  "task_class": "T2",
+  "instance_id": "T2-00",
+  "seed": 1709903871,
+  "attempt": 1,
+  "usage": {
+    "input": 21389,
+    "output": 30,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 3055,
+  "gate_passed": true,
+  "raw_response_ref": "1c4e4cab-3ddb-421b-8112-ea67d31f3029.raw.json",
+  "deviations": [],
+  "service_tier": "default",
+  "billed_usd": "0.0021485"
+}

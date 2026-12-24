@@ -1,0 +1,10 @@
+{
+  "print_id": "2026-12-24",
+  "date": "2026-12-24",
+  "spend_usd_by_provider": {
+    "anthropic": "0.50208",
+    "openai": "0.236236",
+    "openrouter": "0.101155685",
+    "xai": "0.237316"
+  }
+}
