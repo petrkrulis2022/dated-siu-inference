@@ -1,0 +1,46 @@
+{
+  "id": "gen-1798158967-bs3Bk2TzQAQ64Im8PPeY",
+  "object": "chat.completion",
+  "created": 1798158967,
+  "model": "deepseek/deepseek-v3.2",
+  "provider": "DeepInfra",
+  "system_fingerprint": null,
+  "service_tier": "default",
+  "choices": [
+    {
+      "index": 0,
+      "logprobs": null,
+      "finish_reason": "stop",
+      "native_finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "375F3C\nB9B5C8\nAD31D6\nAD849D",
+        "refusal": null,
+        "reasoning": null
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 21583,
+    "completion_tokens": 21,
+    "total_tokens": 21604,
+    "cost": 0.00561956,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 0.00561956,
+      "upstream_inference_prompt_cost": 0.00561158,
+      "upstream_inference_completions_cost": 0.00000798
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  }
+}

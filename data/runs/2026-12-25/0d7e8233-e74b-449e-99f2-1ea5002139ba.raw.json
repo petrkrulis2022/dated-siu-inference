@@ -1,0 +1,39 @@
+{
+  "id": "a447a7d8-5ea4-94cd-92bf-3e5f2861b67d",
+  "object": "chat.completion",
+  "created": 1798159064,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "260939\nE2388D\n5D5647\n707FDA",
+        "reasoning_content": "I am scanning the archive log for access codes.\n\nFour access codes were found:\n\n- 260939\n- E2388D\n- 5D5647\n- 707FDA",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22297,
+    "completion_tokens": 15,
+    "total_tokens": 22798,
+    "prompt_tokens_details": {
+      "text_tokens": 22297,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 486,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 458720000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}

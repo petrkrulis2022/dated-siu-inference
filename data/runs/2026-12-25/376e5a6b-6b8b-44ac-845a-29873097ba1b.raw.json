@@ -1,0 +1,39 @@
+{
+  "id": "228babf0-690b-96ea-a87b-8e5ce6287b92",
+  "object": "chat.completion",
+  "created": 1798159068,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "6D4192\n3AD392\n95E8C8\nE90DD4",
+        "reasoning_content": "I need to scan the archive log for access codes and list them in order.\n\nFour access codes were found: 6D4192, 3AD392, 95E8C8, and E90DD4.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 22332,
+    "completion_tokens": 19,
+    "total_tokens": 22701,
+    "prompt_tokens_details": {
+      "text_tokens": 22332,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1280
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 350,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 449580000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}
