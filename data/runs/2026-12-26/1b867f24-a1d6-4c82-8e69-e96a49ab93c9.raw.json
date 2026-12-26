@@ -1,0 +1,39 @@
+{
+  "id": "65796ea6-d75c-9e5b-85ed-b34c4c4178d2",
+  "object": "chat.completion",
+  "created": 1798245439,
+  "model": "grok-4.6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"tracking_id\":\"SH-F4DC5A\",\"origin_city\":\"Gdansk\",\"destination_city\":\"Denver\",\"weight_kg\":120,\"status\":\"pending\",\"priority\":\"express\"}",
+        "reasoning_content": "I need to extract a shipment record from the operations report into a JSON object matching the provided schema.\n\nThe shipment SH-F4DC5A originated in Gdansk and is bound for Denver. It weighs 120 kilograms with express priority and is currently pending.",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2196,
+    "completion_tokens": 46,
+    "total_tokens": 2502,
+    "prompt_tokens_details": {
+      "text_tokens": 2196,
+      "audio_tokens": 0,
+      "image_tokens": 0,
+      "cached_tokens": 1152
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 260,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "num_sources_used": 0,
+    "cost_in_usd_ticks": 45000000
+  },
+  "system_fingerprint": "fp_165c91cd45003b45",
+  "service_tier": "default"
+}
