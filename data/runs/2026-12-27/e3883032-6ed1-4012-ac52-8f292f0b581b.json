@@ -1,0 +1,23 @@
+{
+  "run_id": "e3883032-6ed1-4012-ac52-8f292f0b581b",
+  "model_id": "deepseek-v3.2",
+  "task_class": "T1",
+  "instance_id": "T1-04",
+  "seed": 1996121550,
+  "attempt": 1,
+  "usage": {
+    "input": 942,
+    "output": 65,
+    "cached_input": 192,
+    "reasoning": 0
+  },
+  "latency_ms": 7491,
+  "gate_passed": true,
+  "raw_response_ref": "e3883032-6ed1-4012-ac52-8f292f0b581b.raw.json",
+  "deviations": [
+    "retry 1: OpenAI-compatible request failed: 429",
+    "retry 2: OpenAI-compatible request failed: 429"
+  ],
+  "service_tier": "default",
+  "billed_usd": "0.00024466"
+}
