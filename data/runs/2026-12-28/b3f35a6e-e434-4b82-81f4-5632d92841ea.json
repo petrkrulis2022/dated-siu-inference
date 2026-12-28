@@ -1,0 +1,19 @@
+{
+  "run_id": "b3f35a6e-e434-4b82-81f4-5632d92841ea",
+  "model_id": "claude-haiku-4-5",
+  "task_class": "T2",
+  "instance_id": "T2-03",
+  "seed": 1411822597,
+  "attempt": 1,
+  "usage": {
+    "input": 22519,
+    "output": 24,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 801,
+  "gate_passed": true,
+  "raw_response_ref": "b3f35a6e-e434-4b82-81f4-5632d92841ea.raw.json",
+  "deviations": [],
+  "service_tier": "standard"
+}
