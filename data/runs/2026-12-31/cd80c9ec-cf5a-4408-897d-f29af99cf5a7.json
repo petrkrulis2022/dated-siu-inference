@@ -1,0 +1,19 @@
+{
+  "run_id": "cd80c9ec-cf5a-4408-897d-f29af99cf5a7",
+  "model_id": "gpt-5.4-mini",
+  "task_class": "T3",
+  "instance_id": "T3-02",
+  "seed": 925757694,
+  "attempt": 1,
+  "usage": {
+    "input": 117,
+    "output": 48,
+    "cached_input": 0,
+    "reasoning": 0
+  },
+  "latency_ms": 886,
+  "gate_passed": true,
+  "raw_response_ref": "cd80c9ec-cf5a-4408-897d-f29af99cf5a7.raw.json",
+  "deviations": [],
+  "service_tier": "default"
+}
