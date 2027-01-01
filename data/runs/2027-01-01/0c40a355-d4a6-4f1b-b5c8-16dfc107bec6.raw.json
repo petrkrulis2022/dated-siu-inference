@@ -1,0 +1,35 @@
+{
+  "id": "chatcmpl-F1KzmnfYS6r1SbcuxdyNZD075ns3j",
+  "object": "chat.completion",
+  "created": 1798764078,
+  "model": "gpt-5.1-2025-11-13",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"tracking_id\": \"SH-DFFEBA\",\n  \"origin_city\": \"Marseille\",\n  \"destination_city\": \"Toronto\",\n  \"weight_kg\": 211,\n  \"status\": \"delayed\",\n  \"priority\": \"express\"\n}",
+        "refusal": null,
+        "annotations": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 902,
+    "completion_tokens": 63,
+    "total_tokens": 965,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": null
+}
