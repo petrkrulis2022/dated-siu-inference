@@ -1,0 +1,159 @@
+{
+  "version": "SIU-2026a",
+  "print_id": "2027-01-02-frontier",
+  "date": "2027-01-02",
+  "status": "provisional",
+  "basket_costs": [
+    {
+      "model_id": "claude-sonnet-5",
+      "cost_usd": "0.023285"
+    },
+    {
+      "model_id": "gpt-5.1",
+      "cost_usd": "0.009149"
+    },
+    {
+      "model_id": "gemini-3.1-pro-preview",
+      "excluded_reason": "undefined class: T1 (no run records for this class); T2 (no run records for this class); T3 (no run records for this class)"
+    },
+    {
+      "model_id": "grok-4.6",
+      "excluded_reason": "undefined class: T1 (no run records for this class); T2 (no run records for this class); T3 (no run records for this class)"
+    },
+    {
+      "model_id": "claude-haiku-4-5",
+      "cost_usd": "0.007640"
+    },
+    {
+      "model_id": "gpt-5.4-mini",
+      "cost_usd": "0.005297"
+    }
+  ],
+  "weights": {
+    "source": "equal",
+    "values": [
+      {
+        "model_id": "claude-sonnet-5",
+        "weight": "0.250000"
+      },
+      {
+        "model_id": "gpt-5.1",
+        "weight": "0.250000"
+      },
+      {
+        "model_id": "claude-haiku-4-5",
+        "weight": "0.250000"
+      },
+      {
+        "model_id": "gpt-5.4-mini",
+        "weight": "0.250000"
+      }
+    ]
+  },
+  "dated_siu": "0.01134",
+  "exchange_rate_table": [
+    {
+      "model_id": "claude-sonnet-5",
+      "usd_per_siu": "0.0233",
+      "spread_to_index": "1.0529",
+      "siu_per_usd": "42.9"
+    },
+    {
+      "model_id": "gpt-5.1",
+      "usd_per_siu": "0.0091",
+      "spread_to_index": "-0.1934",
+      "siu_per_usd": "109.3"
+    },
+    {
+      "model_id": "gemini-3.1-pro-preview",
+      "excluded_reason": "undefined class: T1 (no run records for this class); T2 (no run records for this class); T3 (no run records for this class)"
+    },
+    {
+      "model_id": "grok-4.6",
+      "excluded_reason": "undefined class: T1 (no run records for this class); T2 (no run records for this class); T3 (no run records for this class)"
+    },
+    {
+      "model_id": "claude-haiku-4-5",
+      "usd_per_siu": "0.0076",
+      "spread_to_index": "-0.3265",
+      "siu_per_usd": "130.8"
+    },
+    {
+      "model_id": "gpt-5.4-mini",
+      "usd_per_siu": "0.0053",
+      "spread_to_index": "-0.5330",
+      "siu_per_usd": "188.7"
+    }
+  ],
+  "sensitivity_block": [
+    {
+      "policy_variant": "cache-enabled: 40% of T2 input at 10% of input price",
+      "dated_siu": "0.007695",
+      "delta": "-0.3216",
+      "applies_to": [
+        "claude-sonnet-5",
+        "gpt-5.1",
+        "gemini-3.1-pro-preview",
+        "grok-4.6",
+        "claude-haiku-4-5",
+        "gpt-5.4-mini"
+      ]
+    },
+    {
+      "policy_variant": "batch-discount: 50% off input and output",
+      "dated_siu": "0.005671",
+      "delta": "-0.5000",
+      "applies_to": [
+        "claude-sonnet-5",
+        "gpt-5.1",
+        "gemini-3.1-pro-preview",
+        "grok-4.6",
+        "claude-haiku-4-5",
+        "gpt-5.4-mini"
+      ]
+    }
+  ],
+  "rounding": {
+    "dated_siu_sig_figs": 4,
+    "basket_cost_dp": 6,
+    "usd_per_siu_dp": 4,
+    "spread_dp": 4,
+    "siu_per_usd_dp": 1,
+    "mode": "ROUND_HALF_UP",
+    "siu_per_usd_mode": "ROUND_DOWN",
+    "notes": "Applied at publication only; all intermediate arithmetic is full-precision decimal. dated_siu rounds to significant figures, not a fixed decimal-place count, so its precision scales with the price rather than being lost as it falls (found live, 2026-09-25 — see docs/methodology.md's Rounding section). basket_cost carries more decimal places than dated_siu needs at any price level so the published print stays reproducible from its own published figures. siu_per_usd truncates so it never overstates the work a dollar buys."
+  },
+  "cost_of_production_usd": "0.7356",
+  "price_snapshot_ref": "price-snapshot-merged-2027-01-02T00-35-02.174Z.json",
+  "methodology_version": "v0-draft",
+  "methodology_revision": "rules-2026-11-21",
+  "series": "frontier",
+  "signature": "0xe8d938ba03df06643b50e7406874c33c0a995aec2f2f97fc26b65d37d366bae047adf262cafe917ae05d34a52a2e89c42135abac8ca40904225d0f163d35603c",
+  "public_key": "0x030c598ee35bd24b6942e9155bd36c1dbbe77936c700f859e75b0168b0e25cb299",
+  "anchor": {
+    "chain": "base-sepolia",
+    "status": "anchored",
+    "tx_hash": "0x952f502519b7de4e1c7dae8b46d31cbf8dc8b8692a93b1f1cbf5564c91315caf",
+    "posted_at": "2027-01-02T00:37:36.000Z",
+    "additional_anchors": [
+      {
+        "chain": "arc-testnet",
+        "status": "anchored",
+        "tx_hash": "0x3c23f932655128e624b073728f943f8e267a3bfaa16b410ec9aea46c2c91183c",
+        "posted_at": "2027-01-02T00:37:38.000Z"
+      },
+      {
+        "chain": "base-mainnet",
+        "status": "anchored",
+        "tx_hash": "0x6e84d7e73b56b17ec30ca249a0a1c2100be9221146af73abce9f7401e1c459fc",
+        "posted_at": "2027-01-02T00:37:39.000Z"
+      },
+      {
+        "chain": "arc-mainnet",
+        "status": "anchored",
+        "tx_hash": "0xaa0bf96f32d3b5d69686b5ec163fa1cf55eeed4296463d96e7c12202f2f5d641",
+        "posted_at": "2027-01-02T00:37:42.000Z"
+      }
+    ]
+  }
+}
